@@ -1,4 +1,5 @@
 // Diz pra loja (sem revelar segredo nenhum) o que já está configurado.
+// Inclui loginClientesAtivo (flag LOGIN_ATIVO + SESSION_SECRET).
 import { lerCatalogo, mpToken, blobConfigurado, json } from './_lib.js';
 
 export default async function handler(req, res) {
