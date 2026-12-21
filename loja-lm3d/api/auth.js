@@ -8,6 +8,7 @@
 //   /api/auth/me               quem está logado / login ativo? / métodos
 //   /api/auth/logout           sair
 // Tudo atrás da flag LOGIN_ATIVO (+ SESSION_SECRET): desligado, 404.
+// (Deploy final após consolidação das rotas — 2026-12-21.)
 import { SITE_URL, json } from './_lib.js';
 import {
   exigirLoginAtivo, loginPronto, googleConfigurado, emailConfigurado,
