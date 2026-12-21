@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meus pedidos — Loja LM3D</title>
+<meta name="robots" content="noindex">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--grad:linear-gradient(135deg,#8dffab 0%,#2bff62 48%,#0a7a3d 100%);--grad-texto:linear-gradient(92deg,#8dffab,#2bff62 55%,#12b356)}
+body{background:#050807;color:#fff;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.5}
+a{color:#2bff62}
+header{display:flex;align-items:center;gap:14px;padding:14px 20px;border-bottom:3px solid transparent;border-image:var(--grad) 1;background:#050807}
+header h1{font-size:1.4rem;background:var(--grad-texto);-webkit-background-clip:text;background-clip:text;color:transparent}
+header a.voltar{margin-left:auto;font-weight:700;text-decoration:none}
+main{max-width:760px;margin:0 auto;padding:28px 16px 60px}
+h2{font-size:1.8rem;background:var(--grad-texto);-webkit-background-clip:text;background-clip:text;color:transparent;margin-bottom:8px}
+p.sub{color:#b7c9bb;margin-bottom:22px}
+.card{background:#0b120d;border:1px solid #1e3a26;border-radius:18px;padding:20px;margin-bottom:16px}
+.btn{display:block;text-align:center;background:var(--grad);color:#04140a;border:0;border-radius:12px;padding:14px;font-weight:900;font-size:1.05rem;cursor:pointer;text-decoration:none;width:100%}
+.btn-sec{background:transparent;color:#fff;border:1px solid #3a5a44;border-radius:12px;padding:12px;width:100%;font-weight:700;cursor:pointer}
+input[type=email]{width:100%;padding:14px;border-radius:12px;border:1px solid #3a5a44;background:#08130b;color:#fff;font-size:1rem;margin-bottom:10px}
+.ou{text-align:center;color:#8fa694;margin:16px 0}
+.aviso{border:2px solid transparent;border-radius:12px;padding:12px 14px;margin-bottom:16px;background:linear-gradient(#08130b,#08130b) padding-box,var(--grad) border-box}
+.pedido-topo{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.pedido-topo b{font-size:1.05rem}
+.status{color:#2bff62;font-weight:800}
+.produto{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-top:1px solid #1e3a26}
+.produto .btn{width:auto;padding:10px 18px}
+.vazio{color:#b7c9bb;text-align:center;padding:24px 0}
+footer{text-align:center;color:#8fa694;padding:26px 16px;border-top:3px solid transparent;border-image:var(--grad) 1}
+</style>
+</head>
+<body>
+<header>
+<div><h1>Loja LM3D</h1></div>
+<a class="voltar" href="/">← Voltar pra loja</a>
+</header>
+<main>
+<h2>Meus pedidos</h2>
+<p class="sub">Entra com o mesmo e-mail da compra pra baixar seus arquivos de novo, quando quiser. 💚</p>
+<div id="conteudo"><p class="vazio">Carregando…</p></div>
+</main>
+<footer>LM3D • @leomaker3d • Arquivos marcados com a identificação do comprador</footer>
+<script>
+const box = document.getElementById('conteudo');
+const params = new URLSearchParams(location.search);
+const ERROS = {
+  'google': 'Não consegui entrar com o Google. Tenta de novo ou usa o link por e-mail.',
+  'link-expirado': 'Esse link expirou. Pede um novo aqui embaixo.',
+  'link-usado': 'Esse link já foi usado. Pede um novo aqui embaixo.'
+};
+const fmt = v => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+async function iniciar() {
+  let me;
+  try { me = await (await fetch('/api/auth/me')).json(); }
+  catch { box.innerHTML = '<p class="vazio">Não consegui carregar agora. Tenta de novo em instantes.</p>'; return; }
+  if (!me.ativo) {
+    box.innerHTML = '<div class="card"><p class="vazio">O login de clientes chega em breve. 💚<br>Por enquanto, seu download vem no link da página do pedido — e qualquer coisa é só chamar no WhatsApp.</p></div>';
+    return;
+  }
+  if (!me.logado) return telaEntrar(me.metodos);
+  return telaPedidos(me);
+}
+
+function telaEntrar(metodos) {
+  const erro = ERROS[params.get('erro')];
+  let html = '';
+  if (erro) html += '<div class="aviso">⚠️ ' + esc(erro) + '</div>';
+  html += '<div class="card">';
+  if (metodos.google) html += '<a class="btn" href="/api/auth/google">Entrar com Google</a>';
+  if (metodos.google && metodos.email) html += '<p class="ou">— ou —</p>';
+  if (metodos.email) {
+    html += '<form id="formEmail"><input type="email" id="email" placeholder="Seu e-mail da compra" required autocomplete="email">'
+      + '<button class="btn" type="submit">Receber link de acesso por e-mail</button></form>'
+      + '<p class="sub" style="margin:12px 0 0">Sem senha: a gente manda um link, você clica e entra.</p>';
+  }
+  html += '</div><div id="recado"></div>';
+  box.innerHTML = html;
+  const form = document.getElementById('formEmail');
+  if (form) form.addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const email = document.getElementById('email').value.trim();
+    document.getElementById('recado').innerHTML = '<div class="aviso">Enviando…</div>';
+    try {
+      const r = await (await fetch('/api/auth/magic', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email })
+      })).json();
+      document.getElementById('recado').innerHTML = '<div class="aviso">📩 ' + esc(r.mensagem || 'Confere seu e-mail.') + '</div>';
+    } catch {
+      document.getElementById('recado').innerHTML = '<div class="aviso">⚠️ Não consegui enviar agora. Tenta de novo.</div>';
+    }
+  });
+}
+
+async function telaPedidos(me) {
+  box.innerHTML = '<p class="vazio">Buscando seus pedidos…</p>';
+  let dados;
+  try { dados = await (await fetch('/api/meus-pedidos')).json(); }
+  catch { box.innerHTML = '<p class="vazio">Não consegui buscar agora. Tenta de novo em instantes.</p>'; return; }
+  let html = '<p class="sub">Logado como <b>' + esc(me.email) + '</b></p>';
+  if (!dados.pedidos || !dados.pedidos.length) {
+    html += '<div class="card"><p class="vazio">Nenhum pedido encontrado pra esse e-mail ainda.<br>'
+      + 'Confere se é o mesmo e-mail usado no pagamento — ou chama a gente no WhatsApp que a gente resolve. 💚</p></div>';
+  } else {
+    for (const p of dados.pedidos) {
+      const data = p.data ? new Date(p.data).toLocaleDateString('pt-BR') : '';
+      html += '<div class="card"><div class="pedido-topo"><b>' + esc(p.pedido) + '</b>'
+        + '<span class="status">' + (p.status === 'approved' ? '✅ Pago' : esc(p.status)) + '</span></div>'
+        + '<p class="sub" style="margin:0 0 6px">' + esc(data) + ' • ' + fmt(p.total) + '</p>';
+      for (const prod of p.produtos) {
+        html += '<div class="produto"><span>' + esc(prod.nome) + '</span>'
+          + (prod.url ? '<a class="btn" href="' + esc(prod.url) + '">Baixar</a>' : '<span class="sub" style="margin:0">aguardando pagamento</span>')
+          + '</div>';
+      }
+      html += '</div>';
+    }
+    html += '<p class="sub">Cada download gera sua cópia marcada com seu nome e e-mail. Pode vender a peça impressa à vontade; o arquivo digital não pode ser repassado. 💚</p>';
+  }
+  html += '<button class="btn-sec" id="sair">Sair</button>';
+  box.innerHTML = html;
+  document.getElementById('sair').addEventListener('click', async () => {
+    await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+    location.href = '/meus-pedidos.html';
+  });
+}
+iniciar();
+</script>
+</body>
+</html>

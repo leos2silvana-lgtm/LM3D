@@ -2,7 +2,7 @@
 // devolve os links de download (expiráveis) dos produtos do pedido.
 import {
   lerCatalogo, acharProduto, mpToken, buscarPagamento, conferirPagamento,
-  tokenDownload, json,
+  tokenDownload, registrarPedido, identificacaoComprador, json,
 } from './_lib.js';
 
 export default async function handler(req, res) {
@@ -28,6 +28,16 @@ export default async function handler(req, res) {
     downloads: [],
   };
   if (conferencia.aprovado) {
+    await registrarPedido(pedido, {
+      pedido, produtos: ids, total,
+      status: pagamento.status,
+      pagamento: String(pagamento.id),
+      email: identificacaoComprador(pagamento).email.toLowerCase(),
+      nome: identificacaoComprador(pagamento).nome,
+      metodo: pagamento.payment_method_id || null,
+      aprovadoEm: pagamento.date_approved || null,
+      atualizadoEm: new Date().toISOString(),
+    });
     resposta.downloads = ids.map(id => ({
       id, nome: nomeDe(id),
       arquivo: acharProduto(catalogo, id)?.arquivoNome || `${id}.3mf`,

@@ -294,6 +294,14 @@ export async function mpFetch(caminho, opcoes = {}) {
 }
 
 export async function buscarPagamento(paymentId) {
+  // Override só pra teste local (nunca configurado na Vercel): JSON
+  // { "<paymentId>": { ...pagamento... } }.
+  if (process.env.LM3D_PAGAMENTOS_TESTE) {
+    try {
+      const mapa = JSON.parse(process.env.LM3D_PAGAMENTOS_TESTE);
+      return mapa[String(paymentId)] || null;
+    } catch { return null; }
+  }
   const { status, corpo } = await mpFetch(`/v1/payments/${encodeURIComponent(paymentId)}`);
   if (status !== 200 || !corpo) return null;
   return corpo;
@@ -319,11 +327,54 @@ export function identificacaoComprador(pagamento) {
 }
 
 // ---------- Vercel Blob (privado) ----------
-export async function registrarPedido(pedido, dados) {
-  if (!blobConfigurado()) return;
+// Registros de pedido no Blob privado (pedidos/<pedido>.json).
+// registrarPedido MESCLA com o registro existente: checkout, webhook e
+// página de retorno escrevem em momentos diferentes sem apagar o que o
+// outro gravou (criadoEm, e-mail do comprador etc.).
+// Override só pra teste local: LM3D_PEDIDOS_ARQUIVO aponta pra um JSON
+// com a lista de registros (nunca configurado na Vercel).
+async function lerPedidosArquivoTeste() {
+  const fs = await import('node:fs/promises');
   try {
+    const dados = JSON.parse(await fs.readFile(process.env.LM3D_PEDIDOS_ARQUIVO, 'utf8'));
+    return Array.isArray(dados) ? dados : [];
+  } catch { return []; }
+}
+export async function lerRegistrosPedidos(limite = 200) {
+  if (process.env.LM3D_PEDIDOS_ARQUIVO) return lerPedidosArquivoTeste();
+  if (!blobConfigurado()) return [];
+  const { list, get } = await import('@vercel/blob');
+  const { blobs } = await list({ prefix: 'pedidos/', limit: limite });
+  const registros = [];
+  for (const b of blobs) {
+    try {
+      const r = await get(b.pathname, { access: 'private' });
+      if (r?.statusCode === 200 && r.stream) {
+        registros.push(JSON.parse(await new Response(r.stream).text()));
+      }
+    } catch (e) { console.error('ler pedido falhou:', b.pathname, e?.message); }
+  }
+  return registros;
+}
+export async function registrarPedido(pedido, dados) {
+  try {
+    if (process.env.LM3D_PEDIDOS_ARQUIVO) {
+      const fs = await import('node:fs/promises');
+      const registros = await lerPedidosArquivoTeste();
+      const i = registros.findIndex(r => r.pedido === pedido);
+      if (i >= 0) registros[i] = { ...registros[i], ...dados };
+      else registros.push(dados);
+      await fs.writeFile(process.env.LM3D_PEDIDOS_ARQUIVO, JSON.stringify(registros, null, 2), 'utf8');
+      return;
+    }
+    if (!blobConfigurado()) return;
+    let existente = {};
+    try {
+      const buf = await lerArquivoFonte(`pedidos/${pedido}.json`);
+      if (buf) existente = JSON.parse(buf.toString('utf8')) || {};
+    } catch { /* sem registro anterior */ }
     const { put } = await import('@vercel/blob');
-    await put(`pedidos/${pedido}.json`, JSON.stringify(dados, null, 2), {
+    await put(`pedidos/${pedido}.json`, JSON.stringify({ ...existente, ...dados }, null, 2), {
       access: 'private', allowOverwrite: true, contentType: 'application/json',
     });
   } catch (e) {

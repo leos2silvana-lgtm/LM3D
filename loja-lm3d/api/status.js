@@ -6,6 +6,8 @@ export default async function handler(req, res) {
     pagamentoConfigurado: Boolean(mpToken()),
     armazenamentoConfigurado: blobConfigurado(),
     envioArquivosConfigurado: Boolean(process.env.ADMIN_SECRET),
+    loginClientesAtivo: ['1', 'true', 'sim'].includes(String(process.env.LOGIN_ATIVO || '').trim().toLowerCase())
+      && Boolean(process.env.SESSION_SECRET),
   };
   // ?arquivos=1 (painel): confere se os arquivos fonte já subiram
   if (req.query?.arquivos === '1' && blobConfigurado()) {
