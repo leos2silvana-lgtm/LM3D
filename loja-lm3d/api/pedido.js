@@ -1,6 +1,9 @@
 // Consulta o pagamento na API do Mercado Pago e, só se aprovado,
 // devolve os links de download (expiráveis) dos produtos do pedido.
-import { PRODUTOS, mpToken, buscarPagamento, conferirPagamento, tokenDownload, json } from './_lib.js';
+import {
+  lerCatalogo, acharProduto, mpToken, buscarPagamento, conferirPagamento,
+  tokenDownload, json,
+} from './_lib.js';
 
 export default async function handler(req, res) {
   if (!mpToken()) return json(res, 503, { erro: 'pagamento automático ainda não configurado', codigo: 'sem_token' });
@@ -10,19 +13,24 @@ export default async function handler(req, res) {
   }
   const pagamento = await buscarPagamento(paymentId);
   if (!pagamento) return json(res, 404, { erro: 'pagamento não encontrado' });
-  const conferencia = conferirPagamento(pagamento);
+
+  const catalogo = await lerCatalogo();
+  const conferencia = conferirPagamento(pagamento, catalogo);
   if (!conferencia.ok) return json(res, 400, { erro: conferencia.motivo });
 
   const { pedido, ids, total } = conferencia.pedido;
+  const nomeDe = id => acharProduto(catalogo, id)?.nomeCheckout
+    || acharProduto(catalogo, id)?.nome || id;
   const resposta = {
     pedido, total,
     status: pagamento.status, // approved | pending | in_process | rejected | cancelled...
-    produtos: ids.map(id => ({ id, nome: PRODUTOS[id].nome })),
+    produtos: ids.map(id => ({ id, nome: nomeDe(id) })),
     downloads: [],
   };
   if (conferencia.aprovado) {
     resposta.downloads = ids.map(id => ({
-      id, nome: PRODUTOS[id].nome, arquivo: PRODUTOS[id].download,
+      id, nome: nomeDe(id),
+      arquivo: acharProduto(catalogo, id)?.arquivoNome || `${id}.3mf`,
       url: `/api/download?token=${encodeURIComponent(tokenDownload(paymentId, id))}`,
     }));
   }

@@ -4,92 +4,372 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>Loja LM3D — enviar arquivos</title>
+<title>Loja LM3D — painel do Leonardo</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
-:root{--grad:linear-gradient(135deg,#8dffab 0%,#2bff62 48%,#0a7a3d 100%)}
-body{background:#050807;color:#fff;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.55}
-main{max-width:640px;margin:0 auto;padding:36px 18px 60px}
-h1{font-size:1.4rem;margin-bottom:8px}
-p{color:#b7c9bb;margin-bottom:14px}
-label{display:block;font-weight:700;margin:18px 0 6px}
-input[type=password],input[type=file]{width:100%;padding:12px;border-radius:10px;border:1px solid #3a5a44;background:#0b120d;color:#fff}
-.btn{display:block;width:100%;text-align:center;background:var(--grad);color:#04140a;border:0;border-radius:12px;padding:14px;font-weight:900;font-size:1.05rem;cursor:pointer;margin-top:22px}
-#status{margin-top:18px;white-space:pre-wrap;background:#0b120d;border:1px solid #1e3a26;border-radius:12px;padding:14px;min-height:56px}
+:root{--grad:linear-gradient(135deg,#8dffab 0%,#2bff62 48%,#0a7a3d 100%);--grad-texto:linear-gradient(92deg,#8dffab,#2bff62 55%,#12b356)}
+body{background:#050807;color:#fff;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.5}
+main{max-width:720px;margin:0 auto;padding:24px 16px 70px}
+h1{font-size:1.5rem;background:var(--grad-texto);-webkit-background-clip:text;background-clip:text;color:transparent}
+h2{font-size:1.15rem;margin:26px 0 10px}
+p.sub{color:#b7c9bb;margin:6px 0 16px}
+label{display:block;font-weight:700;margin:16px 0 6px}
+.dica{color:#8fa694;font-size:.85rem;font-weight:400}
+input[type=text],input[type=password],input[type=number],input[type=url],textarea,select{
+ width:100%;padding:12px;border-radius:10px;border:1px solid #3a5a44;background:#0b120d;color:#fff;font-size:1rem;font-family:inherit}
+textarea{min-height:96px;resize:vertical}
+.btn{display:block;width:100%;text-align:center;background:var(--grad);color:#04140a;border:0;border-radius:12px;padding:14px;font-weight:900;font-size:1.02rem;cursor:pointer;margin-top:18px}
+.btn:disabled{opacity:.55}
+.btn-sec{display:block;width:100%;text-align:center;background:transparent;color:#fff;border:1px solid #3a5a44;border-radius:12px;padding:12px;font-weight:700;cursor:pointer;margin-top:10px;text-decoration:none}
+#msg{margin:16px 0;padding:13px 14px;border-radius:12px;display:none;white-space:pre-wrap}
+#msg.ok{display:block;background:#0d2415;border:1px solid #1e5a33}
+#msg.erro{display:block;background:#2a1010;border:1px solid #6a2b2b}
+.produto{display:flex;gap:12px;align-items:center;background:#0b120d;border:1px solid #1e3a26;border-radius:16px;padding:12px;margin-bottom:12px}
+.produto.inativo{opacity:.55}
+.produto img{width:60px;height:80px;object-fit:cover;border-radius:10px;flex:none;background:#12241a}
+.produto .info{flex:1;min-width:0}
+.produto .nome{font-weight:800}
+.produto .detalhe{color:#b7c9bb;font-size:.87rem}
+.selo{display:inline-block;background:var(--grad);color:#04140a;font-weight:900;border-radius:999px;padding:1px 8px;font-size:.7rem;vertical-align:middle}
+.selo.cinza{background:#33463a;color:#cfe3d4}
+.acoes{display:flex;flex-direction:column;gap:6px;flex:none}
+.acoes button,.linha-acoes button{background:#12241a;color:#fff;border:1px solid #3a5a44;border-radius:9px;padding:8px 12px;font-weight:700;cursor:pointer;font-size:.9rem}
+.acoes .excluir{color:#ff8a8a;border-color:#6a2b2b}
+.linha-acoes{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+fieldset{border:1px solid #1e3a26;border-radius:16px;padding:6px 16px 20px;margin-top:14px}
+legend{font-weight:900;padding:0 8px}
+.radio-linha{display:flex;gap:10px;margin-top:8px}
+.radio-linha label{flex:1;margin:0;border:1px solid #3a5a44;border-radius:12px;padding:12px;text-align:center;cursor:pointer;font-weight:800}
+.radio-linha input{margin-right:6px}
+#foto-preview{width:150px;height:200px;object-fit:cover;border-radius:14px;margin-top:10px;display:none;background:#12241a}
+.topo{display:flex;align-items:center;gap:10px}
+.topo .espaco{flex:1}
+.topo button,.topo a{background:#12241a;color:#fff;border:1px solid #3a5a44;border-radius:999px;padding:8px 14px;font-weight:700;cursor:pointer;text-decoration:none;font-size:.9rem}
+.oculto{display:none!important}
 </style>
 </head>
 <body>
 <main>
-<h1>Enviar arquivos da loja 🔐</h1>
-<p>Página só do Leonardo. Os arquivos vão pro armazenamento <b>privado</b> da Vercel — ninguém baixa sem pagar. A senha é a que você criou na variável <b>ADMIN_SECRET</b> da Vercel.</p>
+<h1>Painel da Loja LM3D 🔐</h1>
+<p class="sub">Área só do Leonardo: adiciona modelo novo, edita preço, foto e arquivo dos que já estão na loja. Salvou, já aparece na vitrine.</p>
 
-<label for="senha">Senha (ADMIN_SECRET)</label>
-<input type="password" id="senha" autocomplete="off" placeholder="cola a senha aqui">
+<div id="msg"></div>
 
-<label for="diorama">Diorama Palmeiras — DIORAMA-PALMEIRAS.3mf (~72 MB)</label>
-<input type="file" id="diorama" accept=".3mf">
+<!-- LOGIN -->
+<section id="tela-login" class="oculto">
+ <label for="senha">Senha do painel</label>
+ <input type="password" id="senha" autocomplete="current-password" placeholder="a senha que você criou (ADMIN_SECRET)">
+ <button class="btn" id="btn-entrar">Entrar</button>
+ <p class="dica" style="margin-top:12px">É a mesma senha que você criou na Vercel na variável <b>ADMIN_SECRET</b>. Depois de entrar, fica logado por 7 dias neste celular.</p>
+</section>
 
-<label for="jesus">Jesus Maneiro — JESUS-MANEIRO.3mf (~23 MB)</label>
-<input type="file" id="jesus" accept=".3mf">
+<!-- PAINEL -->
+<section id="tela-painel" class="oculto">
+ <div class="topo">
+  <span class="espaco"></span>
+  <a href="/" target="_blank" rel="noopener">Ver a loja ↗</a>
+  <button id="btn-sair">Sair</button>
+ </div>
 
-<button class="btn" id="enviar">Enviar arquivos</button>
-<div id="status">Conferindo o que já está no servidor…</div>
+ <h2>Modelos na loja</h2>
+ <div id="lista"></div>
+ <button class="btn" id="btn-novo">➕ Adicionar modelo novo</button>
+
+ <form id="form" class="oculto">
+  <fieldset>
+   <legend id="form-titulo">Modelo novo</legend>
+   <input type="hidden" id="f-id">
+
+   <label for="f-nome">Nome do modelo</label>
+   <input type="text" id="f-nome" placeholder="Ex.: Funko Palmeiras" maxlength="90">
+
+   <label>Tipo</label>
+   <div class="radio-linha">
+    <label><input type="radio" name="f-tipo" value="pago" checked>💰 Pago</label>
+    <label><input type="radio" name="f-tipo" value="gratis">🎁 Grátis (link)</label>
+   </div>
+
+   <div id="bloco-pago">
+    <label for="f-preco">Preço (R$)</label>
+    <input type="text" id="f-preco" inputmode="decimal" placeholder="Ex.: 34,90">
+    <label for="f-arquivo">Arquivo do modelo (3MF ou STL) <span class="dica" id="arquivo-atual"></span></label>
+    <input type="file" id="f-arquivo" accept=".3mf,.stl,.zip">
+    <p class="dica">Vai pro armazenamento <b>privado</b> — ninguém baixa sem pagar. Prefere <b>3MF</b>: a marca com o nome do comprador vai dentro do arquivo. STL solto é entregue num ZIP com a licença junto. Deixa vazio pra manter o arquivo atual.</p>
+   </div>
+
+   <div id="bloco-gratis" class="oculto">
+    <label for="f-link">Link do arquivo grátis</label>
+    <input type="url" id="f-link" placeholder="https://makerworld.com/models/...">
+    <p class="dica">Clicando no card, a pessoa vai pra esse link (MakerWorld).</p>
+   </div>
+
+   <label for="f-descricao">Descrição curta</label>
+   <textarea id="f-descricao" style="min-height:64px" maxlength="300" placeholder="Ex.: 100% multipart, configurado no fatiador. É só imprimir!"></textarea>
+
+   <label for="f-foto">Foto do card</label>
+   <input type="file" id="f-foto" accept="image/*">
+   <img id="foto-preview" alt="Prévia da foto">
+   <p class="dica">A foto é cortada no formato do card (3:4) automaticamente. Deixa vazio pra manter a atual.</p>
+
+   <label for="f-licenca">Licença (texto do card)</label>
+   <textarea id="f-licenca" maxlength="600"></textarea>
+   <p class="dica">Uma linha por frase. Pra deixar um trecho em <b>negrito</b>, coloca **antes e depois** dele.</p>
+
+   <label><input type="checkbox" id="f-ativo" checked> Mostrar na vitrine</label>
+   <p class="dica">Desmarcado = some da loja, mas não apaga (dá pra voltar depois).</p>
+
+   <button class="btn" id="btn-salvar" type="submit">Salvar modelo</button>
+   <button class="btn-sec" id="btn-cancelar" type="button">Cancelar</button>
+  </fieldset>
+ </form>
+</section>
 </main>
 
 <script type="module">
 import { upload } from 'https://esm.sh/@vercel/blob@2.9.0/client';
 
-const status = document.getElementById('status');
-const linha = t => { status.textContent += '\n' + t; };
+const $ = id => document.getElementById(id);
+const LICENCA_PAGO = '**✅ Venda a peça impressa à vontade.**\n🚫 Arquivo digital **não pode ser repassado**.\n⚠️ **Marcado digitalmente** — vazamento implica **processos judiciais**.';
+const LICENCA_GRATIS = '**✅ Venda a peça impressa à vontade.**\n🚫 Arquivo não pode ser repassado.';
+const fmt = v => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const esc = t => String(t ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 
-async function conferir() {
-  try {
-    const r = await fetch('/api/status?arquivos=1');
-    const d = await r.json();
-    status.textContent =
-      'Pagamento configurado: ' + (d.pagamentoConfigurado ? 'sim ✅' : 'não ❌ (falta MP_ACCESS_TOKEN)') + '\n' +
-      'Armazenamento privado: ' + (d.armazenamentoConfigurado ? 'sim ✅' : 'não ❌ (falta criar o Blob privado)') + '\n' +
-      'Senha de envio: ' + (d.envioArquivosConfigurado ? 'sim ✅' : 'não ❌ (falta ADMIN_SECRET)');
-    if (d.arquivos) {
-      for (const [id, a] of Object.entries(d.arquivos)) {
-        linha('Arquivo ' + id + ': ' + (a.presente
-          ? 'no servidor ✅ (' + (a.tamanho / 1048576).toFixed(1) + ' MB)'
-          : 'ainda não subiu ❌'));
-      }
-    }
-  } catch (e) { status.textContent = 'Não consegui conferir: ' + e.message; }
+let produtos = [];
+let fotoBase64 = '';
+
+function msg(texto, tipo = 'ok') {
+  const m = $('msg');
+  m.textContent = texto;
+  m.className = tipo;
+  if (texto) m.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
-conferir();
 
-document.getElementById('enviar').addEventListener('click', async () => {
-  const senha = document.getElementById('senha').value.trim();
-  if (!senha) { alert('Cola a senha primeiro.'); return; }
-  const tarefas = [
-    ['diorama', 'arquivos/DIORAMA-PALMEIRAS.3mf'],
-    ['jesus', 'arquivos/JESUS-MANEIRO.3mf'],
-  ];
-  status.textContent = 'Enviando… não fecha a página.';
-  for (const [id, caminho] of tarefas) {
-    const arquivo = document.getElementById(id).files[0];
-    if (!arquivo) { linha(id + ': nenhum arquivo escolhido, pulei.'); continue; }
-    try {
+async function api(acao, opcoes = {}) {
+  const r = await fetch('/api/admin?acao=' + acao, {
+    headers: { 'Content-Type': 'application/json' },
+    ...opcoes,
+  });
+  const dados = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(dados.erro || ('erro ' + r.status));
+  return dados;
+}
+
+// ---------- login ----------
+$('btn-entrar').addEventListener('click', async () => {
+  const senha = $('senha').value;
+  if (!senha) { msg('Digita a senha primeiro.', 'erro'); return; }
+  $('btn-entrar').disabled = true;
+  try {
+    await api('login', { method: 'POST', body: JSON.stringify({ senha }) });
+    $('senha').value = '';
+    msg('');
+    await abrirPainel();
+  } catch (e) {
+    msg('❌ ' + e.message, 'erro');
+  }
+  $('btn-entrar').disabled = false;
+});
+$('senha').addEventListener('keydown', e => { if (e.key === 'Enter') $('btn-entrar').click(); });
+
+$('btn-sair').addEventListener('click', async () => {
+  await api('sair', { method: 'POST' }).catch(() => {});
+  $('tela-painel').classList.add('oculto');
+  $('tela-login').classList.remove('oculto');
+  msg('Você saiu do painel. 👋');
+});
+
+// ---------- lista ----------
+async function abrirPainel() {
+  const dados = await api('produtos');
+  produtos = dados.produtos;
+  $('tela-login').classList.add('oculto');
+  $('tela-painel').classList.remove('oculto');
+  desenharLista();
+}
+
+function desenharLista() {
+  $('lista').innerHTML = produtos.map((p, i) => {
+    const detalhe = p.tipo === 'pago'
+      ? fmt(p.preco) + ' • ' + (p.arquivo
+          ? (p.arquivoPresente === false ? '⚠️ arquivo não achado no servidor' : 'arquivo no servidor ✅')
+          : '⚠️ sem arquivo (não vende até enviar)')
+      : 'Grátis • link externo';
+    return '<div class="produto' + (p.ativo ? '' : ' inativo') + '">'
+      + (p.foto ? '<img src="' + esc(p.foto) + '" alt="">' : '<img alt="">')
+      + '<div class="info"><div class="nome">' + esc(p.nome)
+      + (p.tipo === 'gratis' ? ' <span class="selo">GRÁTIS</span>' : '')
+      + (p.ativo ? '' : ' <span class="selo cinza">FORA DA VITRINE</span>') + '</div>'
+      + '<div class="detalhe">' + detalhe + '</div>'
+      + '<div class="linha-acoes">'
+      + '<button data-acao="editar" data-i="' + i + '">✏️ Editar</button>'
+      + '<button data-acao="alternar" data-i="' + i + '">' + (p.ativo ? '👁️ Esconder' : '👁️ Mostrar') + '</button>'
+      + '</div></div>'
+      + '<div class="acoes">'
+      + '<button data-acao="subir" data-i="' + i + '" ' + (i === 0 ? 'disabled' : '') + ' aria-label="Subir">↑</button>'
+      + '<button data-acao="descer" data-i="' + i + '" ' + (i === produtos.length - 1 ? 'disabled' : '') + ' aria-label="Descer">↓</button>'
+      + '<button class="excluir" data-acao="excluir" data-i="' + i + '">🗑️</button>'
+      + '</div></div>';
+  }).join('') || '<p class="sub">Nenhum modelo ainda. Adiciona o primeiro! 💚</p>';
+}
+
+$('lista').addEventListener('click', async e => {
+  const btn = e.target.closest('button[data-acao]');
+  if (!btn || btn.disabled) return;
+  const i = Number(btn.dataset.i);
+  const p = produtos[i];
+  try {
+    if (btn.dataset.acao === 'editar') { abrirForm(p); return; }
+    if (btn.dataset.acao === 'alternar') {
+      await api('salvar', { method: 'POST', body: JSON.stringify({ produto: { ...p, ativo: !p.ativo } }) });
+      msg(p.ativo ? '👁️ "' + p.nome + '" saiu da vitrine.' : '✅ "' + p.nome + '" voltou pra vitrine.');
+    }
+    if (btn.dataset.acao === 'subir' || btn.dataset.acao === 'descer') {
+      const ids = produtos.map(x => x.id);
+      const j = btn.dataset.acao === 'subir' ? i - 1 : i + 1;
+      [ids[i], ids[j]] = [ids[j], ids[i]];
+      await api('reordenar', { method: 'POST', body: JSON.stringify({ ids }) });
+      msg('↕️ Ordem atualizada na vitrine.');
+    }
+    if (btn.dataset.acao === 'excluir') {
+      if (!confirm('Excluir "' + p.nome + '" da loja?\n\nEle sai da vitrine. Quem já comprou continua conseguindo baixar o arquivo.')) return;
+      await api('excluir', { method: 'POST', body: JSON.stringify({ id: p.id }) });
+      msg('🗑️ "' + p.nome + '" excluído da vitrine.');
+    }
+    await abrirPainel();
+  } catch (err) {
+    msg('❌ ' + err.message, 'erro');
+  }
+});
+
+// ---------- formulário ----------
+function tipoAtual() {
+  return document.querySelector('input[name="f-tipo"]:checked').value;
+}
+function ajustarBlocos() {
+  const gratis = tipoAtual() === 'gratis';
+  $('bloco-pago').classList.toggle('oculto', gratis);
+  $('bloco-gratis').classList.toggle('oculto', !gratis);
+  const lic = $('f-licenca');
+  if (lic.value === LICENCA_PAGO || lic.value === LICENCA_GRATIS || !lic.value) {
+    lic.value = gratis ? LICENCA_GRATIS : LICENCA_PAGO;
+  }
+}
+document.querySelectorAll('input[name="f-tipo"]').forEach(r => r.addEventListener('change', ajustarBlocos));
+
+function abrirForm(p) {
+  fotoBase64 = '';
+  $('f-foto').value = '';
+  $('f-arquivo').value = '';
+  $('f-id').value = p ? p.id : '';
+  $('form-titulo').textContent = p ? 'Editar: ' + p.nome : 'Modelo novo';
+  $('f-nome').value = p ? p.nome : '';
+  document.querySelector('input[name="f-tipo"][value="' + (p ? p.tipo : 'pago') + '"]').checked = true;
+  $('f-preco').value = p && p.tipo === 'pago' ? String(p.preco).replace('.', ',') : '';
+  $('f-link').value = p ? (p.linkExterno || '') : '';
+  $('f-descricao').value = p ? (p.descricao || '') : '';
+  $('f-licenca').value = p ? (p.licenca || '') : LICENCA_PAGO;
+  $('f-ativo').checked = p ? Boolean(p.ativo) : true;
+  $('arquivo-atual').textContent = p && p.arquivo
+    ? '(atual: ' + (p.arquivoNome || p.arquivo) + (p.arquivoTamanho ? ', ' + (p.arquivoTamanho / 1048576).toFixed(1) + ' MB' : '') + ')'
+    : '';
+  const prev = $('foto-preview');
+  if (p && p.foto) { prev.src = p.foto; prev.style.display = 'block'; }
+  else { prev.removeAttribute('src'); prev.style.display = 'none'; }
+  ajustarBlocos();
+  $('form').classList.remove('oculto');
+  $('form').scrollIntoView({ behavior: 'smooth' });
+}
+$('btn-novo').addEventListener('click', () => abrirForm(null));
+$('btn-cancelar').addEventListener('click', () => $('form').classList.add('oculto'));
+
+// foto: corta 3:4 e reduz pra 750x1000 no próprio celular
+$('f-foto').addEventListener('change', () => {
+  const arquivo = $('f-foto').files[0];
+  if (!arquivo) return;
+  const img = new Image();
+  img.onload = () => {
+    const alvo = 3 / 4;
+    let w = img.width, h = img.height;
+    if (w / h > alvo) w = Math.round(h * alvo); else h = Math.round(w / alvo);
+    const x = Math.round((img.width - w) / 2), y = Math.round((img.height - h) / 2);
+    const canvas = document.createElement('canvas');
+    canvas.width = 750; canvas.height = 1000;
+    canvas.getContext('2d').drawImage(img, x, y, w, h, 0, 0, 750, 1000);
+    fotoBase64 = canvas.toDataURL('image/jpeg', 0.85);
+    const prev = $('foto-preview');
+    prev.src = fotoBase64;
+    prev.style.display = 'block';
+    URL.revokeObjectURL(img.src);
+  };
+  img.src = URL.createObjectURL(arquivo);
+});
+
+function slug(nome) {
+  return nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50) || 'modelo';
+}
+
+$('form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const btn = $('btn-salvar');
+  btn.disabled = true;
+  try {
+    const nome = $('f-nome').value.trim();
+    if (!nome) throw new Error('dá um nome pro modelo');
+    const id = $('f-id').value || slug(nome);
+    const tipo = tipoAtual();
+    const existente = produtos.find(p => p.id === id);
+
+    const produto = {
+      id, nome, tipo,
+      preco: $('f-preco').value.trim(),
+      linkExterno: $('f-link').value.trim(),
+      descricao: $('f-descricao').value.trim(),
+      licenca: $('f-licenca').value.trim(),
+      foto: existente ? existente.foto : '',
+      ativo: $('f-ativo').checked,
+    };
+
+    // arquivo novo: sobe direto pro Blob privado antes de salvar
+    const arquivo = $('f-arquivo').files[0];
+    if (tipo === 'pago' && arquivo) {
+      const ext = (arquivo.name.split('.').pop() || '').toLowerCase();
+      if (!['3mf', 'stl', 'zip'].includes(ext)) throw new Error('arquivo precisa ser .3mf, .stl ou .zip');
+      const caminho = 'arquivos/' + id + '-' + Date.now() + '.' + ext;
+      btn.textContent = 'Enviando arquivo… 0%';
       await upload(caminho, arquivo, {
         access: 'private',
         handleUploadUrl: '/api/admin-upload',
-        headers: { 'x-admin-secret': senha },
         multipart: arquivo.size > 50 * 1024 * 1024,
         onUploadProgress: ({ percentage }) => {
-          status.textContent = status.textContent.replace(/\nEnviando \w+: \d+%$/, '') +
-            '\nEnviando ' + id + ': ' + Math.round(percentage) + '%';
+          btn.textContent = 'Enviando arquivo… ' + Math.round(percentage) + '% (não fecha a página)';
         },
       });
-      linha(id + ': enviado ✅');
-    } catch (e) {
-      linha(id + ': ERRO — ' + (e.message || e));
+      produto.arquivo = caminho;
+      produto.arquivoNome = arquivo.name.replace(/["/\\]/g, '');
+    } else if (existente) {
+      produto.arquivo = existente.arquivo || '';
+      produto.arquivoNome = existente.arquivoNome || '';
     }
+
+    btn.textContent = 'Salvando…';
+    await api('salvar', {
+      method: 'POST',
+      body: JSON.stringify({ produto, fotoBase64: fotoBase64 || undefined }),
+    });
+    $('form').classList.add('oculto');
+    msg('✅ "' + nome + '" salvo! Já está valendo na loja.');
+    await abrirPainel();
+  } catch (err) {
+    msg('❌ ' + (err.message || err), 'erro');
   }
-  linha('Pronto. Conferindo de novo…');
-  conferir();
+  btn.disabled = false;
+  btn.textContent = 'Salvar modelo';
+});
+
+// já logado? abre direto
+api('me').then(abrirPainel).catch(() => {
+  $('tela-login').classList.remove('oculto');
 });
 </script>
 </body>

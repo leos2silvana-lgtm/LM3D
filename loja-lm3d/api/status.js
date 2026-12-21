@@ -1,5 +1,5 @@
 // Diz pra loja (sem revelar segredo nenhum) o que já está configurado.
-import { PRODUTOS, mpToken, blobConfigurado, json } from './_lib.js';
+import { lerCatalogo, mpToken, blobConfigurado, json } from './_lib.js';
 
 export default async function handler(req, res) {
   const resposta = {
@@ -7,17 +7,19 @@ export default async function handler(req, res) {
     armazenamentoConfigurado: blobConfigurado(),
     envioArquivosConfigurado: Boolean(process.env.ADMIN_SECRET),
   };
-  // ?arquivos=1 (página admin): confere se os arquivos fonte já subiram
+  // ?arquivos=1 (painel): confere se os arquivos fonte já subiram
   if (req.query?.arquivos === '1' && blobConfigurado()) {
     try {
       const { head } = await import('@vercel/blob');
+      const catalogo = await lerCatalogo();
       resposta.arquivos = {};
-      for (const [id, p] of Object.entries(PRODUTOS)) {
+      for (const p of catalogo.produtos) {
+        if (p.tipo !== 'pago' || !p.arquivo) continue;
         try {
           const meta = await head(p.arquivo, { access: 'private' });
-          resposta.arquivos[id] = { presente: true, tamanho: meta.size };
+          resposta.arquivos[p.id] = { presente: true, tamanho: meta.size };
         } catch {
-          resposta.arquivos[id] = { presente: false };
+          resposta.arquivos[p.id] = { presente: false };
         }
       }
     } catch (e) {

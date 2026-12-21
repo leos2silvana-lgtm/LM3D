@@ -1,27 +1,77 @@
 // Loja LM3D — biblioteca compartilhada das funções serverless.
 // O Access Token do Mercado Pago vive SÓ na variável de ambiente
-// MP_ACCESS_TOKEN da Vercel. Nunca coloque token neste arquivo.
+// MP_ACCESS_TOKEN da Vercel e a senha do painel SÓ em ADMIN_SECRET.
+// Nunca coloque token/senha neste arquivo.
+//
+// Catálogo: vive no Blob privado (catalogo/produtos.json) e é editado
+// pelo painel /admin.html. Se o JSON ainda não existe no Blob, vale o
+// CATALOGO_PADRAO abaixo (os 4 produtos de 2026-12-21, ids preservados:
+// diorama/jesus são os mesmos que checkout/download já usavam).
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 
-export const PRODUTOS = {
-  diorama: {
-    nome: 'Diorama Palmeiras (STL/3MF)',
-    preco: 39.90,
-    arquivo: 'arquivos/DIORAMA-PALMEIRAS.3mf',
-    download: 'DIORAMA-PALMEIRAS.3mf',
-    codigo: 'DIORAMA',
-  },
-  jesus: {
-    nome: 'Jesus Maneiro (STL/3MF)',
-    preco: 29.90,
-    arquivo: 'arquivos/JESUS-MANEIRO.3mf',
-    download: 'JESUS-MANEIRO.3mf',
-    codigo: 'JESUS',
-  },
+const LICENCA_PAGO = [
+  '**✅ Venda a peça impressa à vontade.**',
+  '🚫 Arquivo digital **não pode ser repassado**.',
+  '⚠️ **Marcado digitalmente** — vazamento implica **processos judiciais**.',
+].join('\n');
+const LICENCA_GRATIS = [
+  '**✅ Venda a peça impressa à vontade.**',
+  '🚫 Arquivo não pode ser repassado.',
+].join('\n');
+
+export const CATALOGO_PADRAO = {
+  versao: 1,
+  produtos: [
+    {
+      id: 'diorama', nome: 'Diorama Palmeiras', tipo: 'pago', preco: 39.90,
+      descricao: 'Lutador verde, base com as lápides dos rivais. 100% multipart.',
+      foto: '/api/foto?padrao=diorama', fotoAlt: 'Diorama Palmeiras impresso em 3D',
+      licenca: LICENCA_PAGO, linkExterno: '',
+      arquivo: 'arquivos/DIORAMA-PALMEIRAS.3mf', arquivoNome: 'DIORAMA-PALMEIRAS.3mf',
+      nomeCheckout: 'Diorama Palmeiras (STL/3MF)', nomeCarrinho: 'Diorama Palmeiras (STL)',
+      ativo: true, ordem: 1,
+    },
+    {
+      id: 'jesus', nome: 'Jesus Maneiro', tipo: 'pago', preco: 29.90,
+      descricao: '100% multipart, configurado no fatiador com suportes. É só imprimir!',
+      foto: '/api/foto?padrao=jesus', fotoAlt: 'Jesus Maneiro impresso em 3D',
+      licenca: LICENCA_PAGO, linkExterno: '',
+      arquivo: 'arquivos/JESUS-MANEIRO.3mf', arquivoNome: 'JESUS-MANEIRO.3mf',
+      nomeCheckout: 'Jesus Maneiro (STL/3MF)', nomeCarrinho: 'Jesus Maneiro (STL)',
+      ativo: true, ordem: 2,
+    },
+    {
+      id: 'abel', nome: 'Abel Ferreira', tipo: 'gratis', preco: 0,
+      descricao: 'STL grátis no MakerWorld. Deixa seu like e boost! 💚',
+      foto: '/api/foto?padrao=abel', fotoAlt: 'Abel Ferreira impresso em 3D',
+      licenca: LICENCA_GRATIS, linkExterno: 'https://makerworld.com/models/3817712',
+      arquivo: '', arquivoNome: '', nomeCheckout: '', nomeCarrinho: '',
+      ativo: true, ordem: 3,
+    },
+    {
+      id: 'base-abel', nome: 'Base do Abel Ferreira — 14 Títulos', tipo: 'gratis', preco: 0,
+      descricao: 'Base do action figure do Abel. Grátis no MakerWorld — deixa like e boost! 💚',
+      foto: '/api/foto?padrao=base-abel', fotoAlt: 'Base do Abel Ferreira 14 Títulos impressa em 3D',
+      licenca: LICENCA_GRATIS,
+      linkExterno: 'https://makerworld.com/pt/models/3876036-base-for-abel-ferreira-action-figure#profileId-4489405',
+      arquivo: '', arquivoNome: '', nomeCheckout: '', nomeCarrinho: '',
+      ativo: true, ordem: 4,
+    },
+  ],
+  // Produtos excluídos no painel saem da vitrine mas ficam aqui dentro,
+  // pra quem já comprou continuar baixando.
+  arquivados: [],
 };
 
-export const SITE_URL = (process.env.SITE_URL || 'https://loja-lm3d.vercel.app').replace(/\/$/, '');
+// Preços/arquivos originais, só pra validar pedidos e links de download
+// emitidos antes do painel (external_reference antiga não guardava o total).
+export const LEGADO = {
+  diorama: { nome: 'Diorama Palmeiras', nomeCheckout: 'Diorama Palmeiras (STL/3MF)', preco: 39.90, arquivo: 'arquivos/DIORAMA-PALMEIRAS.3mf', arquivoNome: 'DIORAMA-PALMEIRAS.3mf' },
+  jesus: { nome: 'Jesus Maneiro', nomeCheckout: 'Jesus Maneiro (STL/3MF)', preco: 29.90, arquivo: 'arquivos/JESUS-MANEIRO.3mf', arquivoNome: 'JESUS-MANEIRO.3mf' },
+};
+
+export const SITE_URL = (process.env.SITE_URL || 'https://www.leomaker3d.com.br').replace(/\/$/, '');
 
 export function mpToken() {
   return process.env.MP_ACCESS_TOKEN || '';
@@ -34,6 +84,86 @@ export function json(res, status, obj) {
   res.setHeader('Cache-Control', 'no-store');
   res.end(JSON.stringify(obj));
 }
+export async function lerCorpo(req) {
+  let corpo = req.body;
+  if (typeof corpo === 'string') { try { corpo = JSON.parse(corpo); } catch { corpo = null; } }
+  return corpo;
+}
+
+// ---------- catálogo no Blob privado ----------
+const CAMINHO_CATALOGO = 'catalogo/produtos.json';
+
+function normalizarCatalogo(dados) {
+  if (!dados || !Array.isArray(dados.produtos)) return null;
+  return {
+    versao: 1,
+    produtos: dados.produtos,
+    arquivados: Array.isArray(dados.arquivados) ? dados.arquivados : [],
+    atualizadoEm: dados.atualizadoEm || null,
+  };
+}
+
+export async function lerCatalogo() {
+  // Override só pra teste local (nunca configurado na Vercel).
+  if (process.env.LM3D_CATALOGO_ARQUIVO) {
+    try {
+      const fs = await import('node:fs/promises');
+      const dados = JSON.parse(await fs.readFile(process.env.LM3D_CATALOGO_ARQUIVO, 'utf8'));
+      return normalizarCatalogo(dados) || structuredClone(CATALOGO_PADRAO);
+    } catch {
+      return structuredClone(CATALOGO_PADRAO);
+    }
+  }
+  if (!blobConfigurado()) return structuredClone(CATALOGO_PADRAO);
+  try {
+    const buf = await lerArquivoFonte(CAMINHO_CATALOGO);
+    if (!buf) return structuredClone(CATALOGO_PADRAO);
+    return normalizarCatalogo(JSON.parse(buf.toString('utf8')))
+      || structuredClone(CATALOGO_PADRAO);
+  } catch (e) {
+    console.error('lerCatalogo falhou, usando padrão:', e?.message);
+    return structuredClone(CATALOGO_PADRAO);
+  }
+}
+
+export async function salvarCatalogo(catalogo) {
+  catalogo.atualizadoEm = new Date().toISOString();
+  const texto = JSON.stringify(catalogo, null, 2);
+  if (process.env.LM3D_CATALOGO_ARQUIVO) {
+    const fs = await import('node:fs/promises');
+    await fs.writeFile(process.env.LM3D_CATALOGO_ARQUIVO, texto, 'utf8');
+    return;
+  }
+  const { put } = await import('@vercel/blob');
+  await put(CAMINHO_CATALOGO, texto, {
+    access: 'private', allowOverwrite: true, contentType: 'application/json',
+  });
+}
+
+export function produtosOrdenados(catalogo) {
+  return [...catalogo.produtos].sort((a, b) => (a.ordem || 0) - (b.ordem || 0));
+}
+
+// Acha o produto pra entrega/pedido: vitrine, desativado, arquivado ou legado.
+export function acharProduto(catalogo, id) {
+  const p = catalogo.produtos.find(x => x.id === id)
+    || catalogo.arquivados.find(x => x.id === id);
+  if (p) return p;
+  if (LEGADO[id]) return { id, tipo: 'pago', ativo: false, ...LEGADO[id] };
+  return null;
+}
+
+// Visão pública: sem caminho do arquivo privado, só ativos.
+export function produtoPublico(p) {
+  return {
+    id: p.id, nome: p.nome, tipo: p.tipo,
+    preco: p.tipo === 'pago' ? Number(p.preco) || 0 : 0,
+    descricao: p.descricao || '', foto: p.foto || '', fotoAlt: p.fotoAlt || p.nome,
+    licenca: p.licenca || '', linkExterno: p.tipo === 'gratis' ? (p.linkExterno || '') : '',
+    nomeCarrinho: p.nomeCarrinho || p.nome,
+    disponivel: p.tipo === 'gratis' ? Boolean(p.linkExterno) : Boolean(p.arquivo),
+  };
+}
 
 // ---------- assinatura (HMAC com chave derivada do token; token nunca sai) ----------
 function chave() {
@@ -44,27 +174,42 @@ function chave() {
 export function assinar(texto, tamanho = 32) {
   return crypto.createHmac('sha256', chave()).update(texto).digest('hex').slice(0, tamanho);
 }
-function iguais(a, b) {
+export function iguais(a, b) {
   const ba = Buffer.from(String(a)), bb = Buffer.from(String(b));
   return ba.length === bb.length && crypto.timingSafeEqual(ba, bb);
 }
 
-// external_reference: LM3D.<pedido>.<produtos>.<assinatura>
-export function montarExternalReference(pedido, ids) {
-  const totalCentavos = ids.reduce((s, id) => s + Math.round(PRODUTOS[id].preco * 100), 0);
-  const base = `LM3D.${pedido}.${ids.join('_')}`;
-  return `${base}.${assinar(base + '.' + totalCentavos, 24)}`;
+// external_reference novo: LM3D.<pedido>.<ids>.<totalCentavos>.<assinatura>
+// (o total vai assinado dentro, então editar preço depois não quebra o pedido)
+// Formato antigo (4 partes): total recalculado pelos preços LEGADO.
+export function montarExternalReference(pedido, itens) {
+  const ids = itens.map(p => p.id);
+  const totalCentavos = itens.reduce((s, p) => s + Math.round(Number(p.preco) * 100), 0);
+  const base = `LM3D.${pedido}.${ids.join('_')}.${totalCentavos}`;
+  return `${base}.${assinar(base, 24)}`;
 }
-export function lerExternalReference(ref) {
+export function lerExternalReference(ref, catalogo) {
   const partes = String(ref || '').split('.');
-  if (partes.length !== 4 || partes[0] !== 'LM3D') return null;
-  const [, pedido, produtos, assinatura] = partes;
-  const ids = produtos.split('_').filter(Boolean);
-  if (!ids.length || ids.some(id => !PRODUTOS[id])) return null;
-  const totalCentavos = ids.reduce((s, id) => s + Math.round(PRODUTOS[id].preco * 100), 0);
-  const esperado = assinar(`LM3D.${pedido}.${produtos}.${totalCentavos}`, 24);
-  if (!iguais(assinatura, esperado)) return null;
-  return { pedido, ids, total: totalCentavos / 100 };
+  if (partes[0] !== 'LM3D') return null;
+  if (partes.length === 5) {
+    const [, pedido, produtos, totalCentavos, assinatura] = partes;
+    const ids = produtos.split('_').filter(Boolean);
+    if (!ids.length || !/^\d+$/.test(totalCentavos)) return null;
+    if (ids.some(id => !acharProduto(catalogo, id))) return null;
+    const esperado = assinar(`LM3D.${pedido}.${produtos}.${totalCentavos}`, 24);
+    if (!iguais(assinatura, esperado)) return null;
+    return { pedido, ids, total: Number(totalCentavos) / 100 };
+  }
+  if (partes.length === 4) {
+    const [, pedido, produtos, assinatura] = partes;
+    const ids = produtos.split('_').filter(Boolean);
+    if (!ids.length || ids.some(id => !LEGADO[id])) return null;
+    const totalCentavos = ids.reduce((s, id) => s + Math.round(LEGADO[id].preco * 100), 0);
+    const esperado = assinar(`LM3D.${pedido}.${produtos}.${totalCentavos}`, 24);
+    if (!iguais(assinatura, esperado)) return null;
+    return { pedido, ids, total: totalCentavos / 100 };
+  }
+  return null;
 }
 
 // token de download expirável: base64url(json).assinatura
@@ -81,10 +226,54 @@ export function lerTokenDownload(token) {
   if (!iguais(assinatura, assinar('download:' + payload, 32))) return null;
   try {
     const dados = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
-    if (!dados.p || !PRODUTOS[dados.prod]) return null;
+    if (!dados.p || !/^[a-z0-9-]+$/.test(String(dados.prod || ''))) return null;
     if (dados.exp < Math.floor(Date.now() / 1000)) return { expirado: true };
     return dados;
   } catch { return null; }
+}
+
+// ---------- sessão do painel admin ----------
+// Cookie HttpOnly assinado com chave derivada do ADMIN_SECRET.
+// A senha em si nunca vai pro navegador depois do login.
+const COOKIE_ADMIN = 'lm3d_admin';
+function chaveAdmin() {
+  const s = process.env.ADMIN_SECRET || '';
+  if (!s) return null;
+  return crypto.createHash('sha256').update('lm3d-admin:' + s).digest();
+}
+export function senhaAdminOk(senha) {
+  const esperada = process.env.ADMIN_SECRET || '';
+  if (!esperada || !senha) return false;
+  return iguais(String(senha), esperada);
+}
+export function criarSessaoAdmin(dias = 7) {
+  const k = chaveAdmin();
+  if (!k) return null;
+  const payload = Buffer.from(JSON.stringify({
+    admin: true, exp: Math.floor(Date.now() / 1000) + dias * 24 * 3600,
+  })).toString('base64url');
+  const sig = crypto.createHmac('sha256', k).update(payload).digest('hex').slice(0, 32);
+  return `${payload}.${sig}`;
+}
+export function sessaoAdminOk(req) {
+  const k = chaveAdmin();
+  if (!k) return false;
+  // compatível com o admin antigo: header com a senha também vale
+  if (senhaAdminOk(req.headers['x-admin-secret'])) return true;
+  const cookies = String(req.headers.cookie || '');
+  const m = cookies.match(new RegExp('(?:^|;\\s*)' + COOKIE_ADMIN + '=([^;]+)'));
+  if (!m) return false;
+  const [payload, sig] = decodeURIComponent(m[1]).split('.');
+  if (!payload || !sig) return false;
+  const esperado = crypto.createHmac('sha256', k).update(payload).digest('hex').slice(0, 32);
+  if (!iguais(sig, esperado)) return false;
+  try {
+    const dados = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    return dados.admin === true && dados.exp > Math.floor(Date.now() / 1000);
+  } catch { return false; }
+}
+export function cookieSessaoAdmin(valor, maxAgeSegundos) {
+  return `${COOKIE_ADMIN}=${encodeURIComponent(valor)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAgeSegundos}`;
 }
 
 // ---------- Mercado Pago ----------
@@ -111,9 +300,9 @@ export async function buscarPagamento(paymentId) {
 }
 
 // Confere pagamento de verdade na API: status, assinatura do pedido e valor.
-export function conferirPagamento(pagamento) {
+export function conferirPagamento(pagamento, catalogo) {
   if (!pagamento) return { ok: false, motivo: 'pagamento não encontrado' };
-  const pedido = lerExternalReference(pagamento.external_reference);
+  const pedido = lerExternalReference(pagamento.external_reference, catalogo);
   if (!pedido) return { ok: false, motivo: 'pedido não reconhecido' };
   if (pagamento.currency_id !== 'BRL') return { ok: false, motivo: 'moeda inesperada' };
   if (Math.abs(Number(pagamento.transaction_amount) - pedido.total) > 0.01) {
@@ -147,6 +336,13 @@ export async function lerArquivoFonte(pathname) {
   const resultado = await get(pathname, { access: 'private' });
   if (!resultado || resultado.statusCode !== 200 || !resultado.stream) return null;
   return Buffer.from(await new Response(resultado.stream).arrayBuffer());
+}
+
+export async function gravarArquivoPrivado(pathname, conteudo, contentType) {
+  const { put } = await import('@vercel/blob');
+  return put(pathname, conteudo, {
+    access: 'private', allowOverwrite: true, contentType,
+  });
 }
 
 // ---------- marca digital no 3MF (zip) ----------
@@ -323,4 +519,53 @@ export function marcar3mf(fonte, info) {
   fim.writeUInt32LE(offset, 16);
   fim.writeUInt16LE(comentario.length, 20);
   return Buffer.concat([...partes, centralBuf, fim, comentario]);
+}
+
+// Arquivo que não é 3MF (ex.: STL solto): entrega num ZIP com a licença
+// identificada junto, já que não dá pra marcar dentro do STL.
+export function zipComLicenca(nomeArquivo, conteudo, info) {
+  const entradas = [
+    { nome: nomeArquivo, conteudo },
+    { nome: 'LICENCA-LM3D.txt', conteudo: Buffer.from(textoLicenca(info), 'utf8') },
+  ];
+  const partes = [], central = [];
+  let offset = 0;
+  for (const e of entradas) {
+    const nomeBuf = Buffer.from(e.nome, 'utf8');
+    const crc = crc32(e.conteudo);
+    const dados = zlib.deflateRawSync(e.conteudo, { level: 6 });
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(0x0800, 6);
+    local.writeUInt16LE(8, 8);
+    local.writeUInt16LE(0x21, 12);
+    local.writeUInt32LE(crc, 14);
+    local.writeUInt32LE(dados.length, 18);
+    local.writeUInt32LE(e.conteudo.length, 22);
+    local.writeUInt16LE(nomeBuf.length, 26);
+    partes.push(local, nomeBuf, dados);
+    const cen = Buffer.alloc(46);
+    cen.writeUInt32LE(0x02014b50, 0);
+    cen.writeUInt16LE(20, 4);
+    cen.writeUInt16LE(20, 6);
+    cen.writeUInt16LE(0x0800, 8);
+    cen.writeUInt16LE(8, 10);
+    cen.writeUInt16LE(0x21, 14);
+    cen.writeUInt32LE(crc, 16);
+    cen.writeUInt32LE(dados.length, 20);
+    cen.writeUInt32LE(e.conteudo.length, 24);
+    cen.writeUInt16LE(nomeBuf.length, 28);
+    cen.writeUInt32LE(offset, 42);
+    central.push(cen, nomeBuf);
+    offset += 30 + nomeBuf.length + dados.length;
+  }
+  const centralBuf = Buffer.concat(central);
+  const fim = Buffer.alloc(22);
+  fim.writeUInt32LE(0x06054b50, 0);
+  fim.writeUInt16LE(entradas.length, 8);
+  fim.writeUInt16LE(entradas.length, 10);
+  fim.writeUInt32LE(centralBuf.length, 12);
+  fim.writeUInt32LE(offset, 16);
+  return Buffer.concat([...partes, centralBuf, fim]);
 }

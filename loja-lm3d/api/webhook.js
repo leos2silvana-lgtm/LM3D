@@ -1,7 +1,7 @@
 // Webhook do Mercado Pago: nunca confia só no payload —
 // busca o pagamento na API, confere assinatura/valor e registra o pedido.
 import crypto from 'node:crypto';
-import { mpToken, buscarPagamento, conferirPagamento, registrarPedido, json } from './_lib.js';
+import { lerCatalogo, mpToken, buscarPagamento, conferirPagamento, registrarPedido, json } from './_lib.js';
 
 function assinaturaValida(req, dataId) {
   const segredo = process.env.MP_WEBHOOK_SECRET;
@@ -28,7 +28,7 @@ export default async function handler(req, res) {
   if (!mpToken()) return json(res, 200, { ok: true, pendente: 'sem token configurado' });
 
   const pagamento = await buscarPagamento(dataId);
-  const conferencia = conferirPagamento(pagamento);
+  const conferencia = conferirPagamento(pagamento, await lerCatalogo());
   if (!conferencia.ok) {
     console.error('webhook: pagamento não conferiu:', dataId, conferencia.motivo);
     return json(res, 200, { ok: true, ignorado: conferencia.motivo });
