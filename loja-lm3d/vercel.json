@@ -28,5 +28,11 @@
         }
       ]
     }
+  ],
+  "rewrites": [
+    {
+      "source": "/api/auth/:acao",
+      "destination": "/api/auth?acao=:acao"
+    }
   ]
 }
