@@ -1,0 +1,10 @@
+{
+  "name": "loja-lm3d",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Loja LM3D \u2014 arquivos STL com pagamento Mercado Pago e entrega marcada",
+  "dependencies": {
+    "@vercel/blob": "^2.9.0"
+  }
+}

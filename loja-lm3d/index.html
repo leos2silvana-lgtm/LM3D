@@ -63,7 +63,7 @@ footer{text-align:center;color:#8fa694;padding:26px 16px;border-top:3px solid tr
 <h2>Modelos 3D pra imprimir e vender 💚</h2>
 <p>Arquivos STL 100% multipart, pensados pra imprimir fácil, montar sem sofrimento e vender a peça impressa à vontade.</p>
 </div>
-<div class="aviso">💳 <b>Pagamento automático em implantação:</b> por enquanto você finaliza a compra pelo WhatsApp — é só adicionar ao carrinho e tocar em finalizar. Pix, cartão e boleto pelo Mercado Pago chegam em breve, com download liberado após a confirmação.</div>
+<div class="aviso" id="aviso">💳 <b>Pagamento pelo Mercado Pago:</b> Pix, cartão ou boleto, com download liberado após a confirmação do pagamento. Se preferir, também dá pra finalizar pelo WhatsApp.</div>
 
 <div class="grid">
 <article class="card">
@@ -129,16 +129,16 @@ footer{text-align:center;color:#8fa694;padding:26px 16px;border-top:3px solid tr
 </aside>
 
 <script>
-// Estrutura pronta pro Checkout Pro do Mercado Pago: a preferência será criada
-// no servidor (nunca token no navegador) e o download liberado após o
-// pagamento aprovado. Enquanto a integração não liga, finaliza no WhatsApp.
+// Checkout Pro do Mercado Pago: a preferência é criada no servidor
+// (/api/checkout, preços validados lá) e o download só libera após o
+// pagamento aprovado e reconferido no servidor. WhatsApp segue de alternativa.
 const PRODUTOS={
  diorama:{nome:'Diorama Palmeiras (STL)',preco:39.90},
  jesus:{nome:'Jesus Maneiro (STL)',preco:29.90}
 };
 let carrinho=[];
 const fmt=v=>v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
-function adicionar(id){carrinho.push(id);render();abrirCarrinho();}
+function adicionar(id){if(!carrinho.includes(id))carrinho.push(id);render();abrirCarrinho();}
 function remover(i){carrinho.splice(i,1);render();}
 function limparCarrinho(){
  if(!carrinho.length)return;
@@ -151,9 +151,23 @@ function render(){
  box.innerHTML=carrinho.map((id,i)=>'<div class="item"><span>'+PRODUTOS[id].nome+'</span><span>'+fmt(PRODUTOS[id].preco)+' <a href="#" onclick="remover('+i+');return false" aria-label="Remover">✕</a></span></div>').join('');
  const total=carrinho.reduce((s,id)=>s+PRODUTOS[id].preco,0);
  rod.innerHTML='<div class="total">Total: '+fmt(total)+'</div>'
-  +'<button class="btn" onclick="finalizar()">Finalizar pelo WhatsApp</button>'
-  +'<p style="color:#b7c9bb;font-size:.88rem;margin-top:10px;text-align:center">Pagamento automático (Mercado Pago) em implantação — por enquanto a finalização e a entrega do arquivo são pelo WhatsApp.</p>'
+  +'<button class="btn" id="btn-pagar" onclick="pagarMercadoPago()">Pagar agora — Pix, cartão ou boleto</button>'
+  +'<p style="color:#b7c9bb;font-size:.88rem;margin-top:10px;text-align:center">Pagamento seguro pelo Mercado Pago. Download liberado após a confirmação, com o arquivo marcado com sua identificação.</p>'
+  +'<button class="btn-sec" onclick="finalizar()">Prefiro finalizar pelo WhatsApp</button>'
   +'<button class="btn-limpar" onclick="limparCarrinho()">Limpar carrinho</button>';
+}
+async function pagarMercadoPago(){
+ const btn=document.getElementById('btn-pagar');
+ btn.disabled=true;btn.textContent='Abrindo pagamento seguro…';
+ try{
+  const r=await fetch('/api/checkout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items:carrinho})});
+  const dados=await r.json();
+  if(r.ok&&dados.init_point){location.href=dados.init_point;return;}
+  alert(dados.erro||'Não consegui abrir o pagamento agora. Tenta de novo ou finaliza pelo WhatsApp.');
+ }catch(e){
+  alert('Não consegui abrir o pagamento agora. Tenta de novo ou finaliza pelo WhatsApp.');
+ }
+ btn.disabled=false;btn.textContent='Pagar agora — Pix, cartão ou boleto';
 }
 function finalizar(){
  const total=carrinho.reduce((s,id)=>s+PRODUTOS[id].preco,0);
@@ -164,6 +178,11 @@ function finalizar(){
 function abrirCarrinho(){document.getElementById('overlay').style.display='block';document.getElementById('painel').style.display='block';}
 function fecharCarrinho(){document.getElementById('overlay').style.display='none';document.getElementById('painel').style.display='none';}
 render();
+fetch('/api/status').then(r=>r.json()).then(d=>{
+ if(!d.pagamentoConfigurado){
+  document.getElementById('aviso').innerHTML='💳 <b>Pagamento automático em implantação:</b> por enquanto você finaliza a compra pelo WhatsApp — é só adicionar ao carrinho e tocar em finalizar. Pix, cartão e boleto pelo Mercado Pago chegam em breve, com download liberado após a confirmação.';
+ }
+}).catch(()=>{});
 </script>
 </body>
 </html>

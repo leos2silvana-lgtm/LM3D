@@ -1,6 +1,23 @@
 {
   "framework": null,
   "buildCommand": null,
-  "installCommand": null,
-  "outputDirectory": "."
+  "installCommand": "npm install --omit=dev",
+  "outputDirectory": ".",
+  "functions": {
+    "api/download.js": {
+      "maxDuration": 60,
+      "memory": 1024
+    }
+  },
+  "headers": [
+    {
+      "source": "/api/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        }
+      ]
+    }
+  ]
 }
