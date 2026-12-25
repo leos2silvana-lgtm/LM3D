@@ -253,7 +253,7 @@ function render(){
  const total=carrinho.reduce((s,id)=>s+PRODUTOS[id].preco,0);
  rod.innerHTML='<div class="total">Total: '+fmt(total)+'</div>'
   +'<button class="btn" id="btn-pagar" onclick="pagarMercadoPago()">Pagar agora — Pix, cartão ou boleto</button>'
-  +'<p style="color:#b7c9bb;font-size:.88rem;margin-top:10px;text-align:center">Pagamento seguro pelo Mercado Pago. Download liberado após a confirmação, com o arquivo marcado com sua identificação.</p>'
+  +'<p style="color:#b7c9bb;font-size:.88rem;margin-top:10px;text-align:center">Pagamento seguro pelo Mercado Pago. Download liberado após a confirmação, com o arquivo marcado com sua identificação.<br><b>Pagou no Pix pelo app do banco? Volta pra esta página</b> que o botão de baixar aparece aqui — e se fechar sem querer, entra em <b>Meus pedidos</b> com o mesmo e-mail da compra pra baixar.</p>'
   +'<button class="btn-sec" onclick="finalizar()">Prefiro finalizar pelo WhatsApp</button>'
   +'<button class="btn-limpar" onclick="limparCarrinho()">Limpar carrinho</button>';
 }
