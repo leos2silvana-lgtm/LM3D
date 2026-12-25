@@ -5,6 +5,7 @@ import {
   lerCatalogo, SITE_URL, mpToken, mpFetch, montarExternalReference,
   registrarPedido, lerCorpo, json,
 } from './_lib.js';
+import { sessaoDaRequisicao } from './_auth.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return json(res, 405, { erro: 'método não permitido' });
@@ -30,6 +31,9 @@ export default async function handler(req, res) {
   const pedido = `LM3D-${hoje}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
   const externalReference = montarExternalReference(pedido, itens);
   const total = itens.reduce((s, p) => s + Number(p.preco), 0);
+  // Cliente logado: amarra o pedido ao e-mail da conta já no checkout,
+  // pra aparecer em "Meus pedidos" mesmo se o Pix vier sem e-mail.
+  const sessao = sessaoDaRequisicao(req);
 
   const { status, corpo: pref } = await mpFetch('/checkout/preferences', {
     method: 'POST',
@@ -40,6 +44,7 @@ export default async function handler(req, res) {
         currency_id: 'BRL', unit_price: Number(p.preco),
       })),
       external_reference: externalReference,
+      ...(sessao?.email ? { payer: { email: sessao.email } } : {}),
       statement_descriptor: 'LM3D',
       back_urls: {
         success: `${SITE_URL}/obrigado.html`,
@@ -60,6 +65,7 @@ export default async function handler(req, res) {
   await registrarPedido(pedido, {
     pedido, produtos: itens.map(p => p.id), total, status: 'aguardando_pagamento',
     preferencia: pref.id, criadoEm: new Date().toISOString(),
+    ...(sessao?.email ? { email: sessao.email, nome: sessao.nome || '' } : {}),
   });
   return json(res, 200, { pedido, total, init_point: pref.init_point });
 }

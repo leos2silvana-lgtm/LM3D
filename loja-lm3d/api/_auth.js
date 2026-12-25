@@ -224,9 +224,10 @@ export function filtrarPedidosDoCliente(registros, email) {
   const meus = [], semEmail = [];
   for (const r of registros || []) {
     if (!r || !r.pedido) continue;
-    if (r.email) {
+    if (r.email && emailValido(r.email)) {
       if (normalizarEmail(r.email) === alvo) meus.push(r);
     } else if (r.pagamento) {
+      // sem e-mail OU e-mail inválido gravado (Pix convidado): tenta retroativo
       semEmail.push(r);
     }
   }

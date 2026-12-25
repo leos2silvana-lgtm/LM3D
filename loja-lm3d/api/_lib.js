@@ -335,7 +335,11 @@ export function conferirPagamento(pagamento, catalogo) {
 export function identificacaoComprador(pagamento) {
   const p = pagamento?.payer || {};
   const nome = [p.first_name, p.last_name].filter(Boolean).join(' ').trim();
-  const email = (p.email || '').trim();
+  // Pix de convidado: o Mercado Pago às vezes devolve no payer.email um
+  // valor que NÃO é e-mail (sem @). Gravar isso como e-mail do pedido
+  // impedia o pedido de aparecer em "Meus pedidos" pra sempre.
+  const bruto = (p.email || '').trim().toLowerCase();
+  const email = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(bruto) ? bruto : '';
   return { nome: nome || 'Comprador LM3D', email };
 }
 
@@ -375,7 +379,12 @@ export async function registrarPedido(pedido, dados) {
       const fs = await import('node:fs/promises');
       const registros = await lerPedidosArquivoTeste();
       const i = registros.findIndex(r => r.pedido === pedido);
-      if (i >= 0) registros[i] = { ...registros[i], ...dados };
+      if (i >= 0) {
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(dados.email || '')) && registros[i].email) {
+          dados = { ...dados, email: registros[i].email };
+        }
+        registros[i] = { ...registros[i], ...dados };
+      }
       else registros.push(dados);
       await fs.writeFile(process.env.LM3D_PEDIDOS_ARQUIVO, JSON.stringify(registros, null, 2), 'utf8');
       return;
@@ -386,6 +395,11 @@ export async function registrarPedido(pedido, dados) {
       const buf = await lerArquivoFonte(`pedidos/${pedido}.json`, { semCache: true });
       if (buf) existente = JSON.parse(buf.toString('utf8')) || {};
     } catch { /* sem registro anterior */ }
+    // E-mail vazio/inválido nunca apaga um e-mail bom já gravado
+    // (ex.: checkout logado gravou, webhook do Pix veio sem e-mail).
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(dados.email || '')) && existente.email) {
+      dados = { ...dados, email: existente.email };
+    }
     const { put } = await import('@vercel/blob');
     await put(`pedidos/${pedido}.json`, JSON.stringify({ ...existente, ...dados }, null, 2), {
       access: 'private', allowOverwrite: true, contentType: 'application/json',

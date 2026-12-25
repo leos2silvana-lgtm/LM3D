@@ -6,6 +6,7 @@
 import {
   lerCatalogo, acharProduto, json, blobConfigurado, tokenDownload,
   buscarPagamento, identificacaoComprador, registrarPedido, lerRegistrosPedidos,
+  conferirPagamento, lerCorpo,
 } from './_lib.js';
 import { exigirLoginAtivo, sessaoDaRequisicao, filtrarPedidosDoCliente, normalizarEmail } from './_auth.js';
 
@@ -21,6 +22,31 @@ export default async function handler(req, res) {
   }
 
   const catalogo = await lerCatalogo();
+
+  // Vincular compra à conta: cliente que pagou como convidado (Pix sem
+  // e-mail válido no Mercado Pago) cola o link da confirmação ou o código
+  // do pagamento estando logado, e o pedido passa a ser dele aqui.
+  // Posse do payment_id = mesma prova do link de download já entregue.
+  if (req.method === 'POST') {
+    const corpo = await lerCorpo(req);
+    const bruto = String(corpo?.payment_id || corpo?.link || '');
+    const m = bruto.match(/payment_id=(\d{6,})/) || bruto.match(/^\s*(\d{6,})\s*$/);
+    if (!m) return json(res, 400, { erro: 'cola o link da página de confirmação ou o código do pagamento' });
+    const pagamento = await buscarPagamento(m[1]);
+    const conferencia = conferirPagamento(pagamento, catalogo);
+    if (!conferencia.ok) return json(res, 404, { erro: 'pagamento não encontrado nessa loja' });
+    if (!conferencia.aprovado) return json(res, 400, { erro: 'esse pagamento ainda não está aprovado' });
+    const { pedido, ids, total } = conferencia.pedido;
+    await registrarPedido(pedido, {
+      pedido, produtos: ids, total, status: pagamento.status,
+      pagamento: String(pagamento.id),
+      email: sessao.email, nome: sessao.nome || identificacaoComprador(pagamento).nome,
+      metodo: pagamento.payment_method_id || null,
+      aprovadoEm: pagamento.date_approved || null,
+      atualizadoEm: new Date().toISOString(),
+    });
+    return json(res, 200, { ok: true, pedido });
+  }
   const registros = await lerRegistrosPedidos(MAX_REGISTROS);
   const { meus, semEmail } = filtrarPedidosDoCliente(registros, sessao.email);
 

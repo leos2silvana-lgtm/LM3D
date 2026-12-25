@@ -104,7 +104,7 @@ async function telaPedidos(me) {
   let html = '<p class="sub">Logado como <b>' + esc(me.email) + '</b></p>';
   if (!dados.pedidos || !dados.pedidos.length) {
     html += '<div class="card"><p class="vazio">Nenhum pedido encontrado pra esse e-mail ainda.<br>'
-      + 'Confere se é o mesmo e-mail usado no pagamento — ou chama a gente no WhatsApp que a gente resolve. 💚</p></div>';
+      + 'Comprou com outro e-mail ou pagou no Pix sem entrar na conta? Vincula a compra aqui embaixo com o link da página de confirmação. 💚</p></div>';
   } else {
     for (const p of dados.pedidos) {
       const data = p.data ? new Date(p.data).toLocaleDateString('pt-BR') : '';
@@ -120,8 +120,28 @@ async function telaPedidos(me) {
     }
     html += '<p class="sub">Cada download gera sua cópia marcada com seu nome e e-mail. Pode vender a peça impressa à vontade; o arquivo digital não pode ser repassado. 💚</p>';
   }
+  html += '<div class="card"><p class="sub" style="margin:0 0 10px">Comprou e não aparece aqui? Cola o link da página de confirmação da compra (ou o código do pagamento) pra vincular à sua conta:</p>'
+    + '<form id="formVincular"><input type="text" id="vinculo" placeholder="Link da confirmação ou código do pagamento" style="width:100%;padding:14px;border-radius:12px;border:1px solid #3a5a44;background:#08130b;color:#fff;font-size:1rem;margin-bottom:10px">'
+    + '<button class="btn" type="submit">Vincular minha compra</button></form><div id="recadoVinculo"></div></div>';
   html += '<button class="btn-sec" id="sair">Sair</button>';
   box.innerHTML = html;
+  document.getElementById('formVincular').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const link = document.getElementById('vinculo').value.trim();
+    const recado = document.getElementById('recadoVinculo');
+    recado.innerHTML = '<div class="aviso">Vinculando…</div>';
+    try {
+      const r = await fetch('/api/meus-pedidos', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ link })
+      });
+      const dados2 = await r.json();
+      if (r.ok && dados2.ok) { recado.innerHTML = '<div class="aviso">✅ Compra vinculada! Atualizando…</div>'; return telaPedidos(me); }
+      recado.innerHTML = '<div class="aviso">⚠️ ' + esc(dados2.erro || 'Não consegui vincular. Confere o link ou chama no WhatsApp.') + '</div>';
+    } catch {
+      recado.innerHTML = '<div class="aviso">⚠️ Não consegui vincular agora. Tenta de novo ou chama no WhatsApp.</div>';
+    }
+  });
   document.getElementById('sair').addEventListener('click', async () => {
     await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
     location.href = '/meus-pedidos.html';
