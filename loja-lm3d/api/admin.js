@@ -64,6 +64,7 @@ function montarProduto(entrada, existente) {
       nomeCheckout: existente?.nomeCheckout || (tipo === 'pago' ? `${nome} (STL/3MF)` : ''),
       nomeCarrinho: existente?.nomeCarrinho || nome,
       ativo: entrada.ativo !== false,
+      carrossel: entrada.carrossel === undefined ? existente?.carrossel !== false : entrada.carrossel === true,
       ordem: existente?.ordem || 0,
     },
   };
@@ -163,6 +164,29 @@ export default async function handler(req, res) {
     }
     await salvarCatalogo(catalogo);
     return json(res, 200, { ok: true, produto });
+  }
+
+  if (acao === 'duplicar') {
+    const id = texto(corpo?.id, 60);
+    const alvo = catalogo.produtos.find(p => p.id === id);
+    if (!alvo) return json(res, 404, { erro: 'produto não encontrado' });
+    const usados = new Set([...catalogo.produtos, ...catalogo.arquivados].map(p => p.id));
+    let novoId = `${id}-copia`.slice(0, 60);
+    for (let n = 2; usados.has(novoId); n++) novoId = `${id}-copia-${n}`.slice(0, 60);
+    const nome = `${alvo.nome} (cópia)`.slice(0, 90);
+    const copia = {
+      ...alvo, id: novoId, nome,
+      // cópia nasce fora da vitrine e do carrossel, sem herdar o arquivo
+      // de entrega (ele sobe o arquivo dela no painel quando for vender)
+      ativo: false, carrossel: false, arquivo: '', arquivoNome: '',
+      nomeCheckout: alvo.tipo === 'pago' ? `${nome} (STL/3MF)` : '',
+      nomeCarrinho: nome,
+      ordem: Math.max(0, ...catalogo.produtos.map(p => p.ordem || 0)) + 1,
+    };
+    delete copia.arquivoPresente; delete copia.arquivoTamanho;
+    catalogo.produtos.push(copia);
+    await salvarCatalogo(catalogo);
+    return json(res, 200, { ok: true, produto: copia });
   }
 
   if (acao === 'excluir') {

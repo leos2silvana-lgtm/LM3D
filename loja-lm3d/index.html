@@ -193,11 +193,12 @@ function carAuto(){
 }
 function montarCarrossel(lista){
  const box=document.getElementById('carrossel');
- const comFoto=(lista||[]).filter(p=>p.foto);
+ const comFoto=(lista||[]).filter(p=>p.foto&&p.carrossel!==false);
  if(!comFoto.length){box.hidden=true;carTotal=0;clearInterval(carTimer);return;}
  carTotal=comFoto.length;carIdx=0;
  document.getElementById('trilho').innerHTML=comFoto.map(slideHtml).join('');
  document.getElementById('pontos').innerHTML=comFoto.map((_,j)=>'<button aria-label="Ir para o modelo '+(j+1)+'" onclick="carIr('+j+');carAuto()"></button>').join('');
+ document.getElementById('pontos').style.display=carTotal>1?'':'none';
  document.getElementById('carAnt').style.display=carTotal>1?'':'none';
  document.getElementById('carProx').style.display=carTotal>1?'':'none';
  box.hidden=false;

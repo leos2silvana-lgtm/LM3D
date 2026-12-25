@@ -30,7 +30,7 @@ export const CATALOGO_PADRAO = {
       licenca: LICENCA_PAGO, linkExterno: '',
       arquivo: 'arquivos/DIORAMA-PALMEIRAS.3mf', arquivoNome: 'DIORAMA-PALMEIRAS.3mf',
       nomeCheckout: 'Diorama Palmeiras (STL/3MF)', nomeCarrinho: 'Diorama Palmeiras (STL)',
-      ativo: true, ordem: 1,
+      ativo: true, carrossel: true, ordem: 1,
     },
     {
       id: 'jesus', nome: 'Jesus Maneiro', tipo: 'pago', preco: 29.90,
@@ -39,7 +39,7 @@ export const CATALOGO_PADRAO = {
       licenca: LICENCA_PAGO, linkExterno: '',
       arquivo: 'arquivos/JESUS-MANEIRO.3mf', arquivoNome: 'JESUS-MANEIRO.3mf',
       nomeCheckout: 'Jesus Maneiro (STL/3MF)', nomeCarrinho: 'Jesus Maneiro (STL)',
-      ativo: true, ordem: 2,
+      ativo: true, carrossel: true, ordem: 2,
     },
     {
       id: 'abel', nome: 'Abel Ferreira', tipo: 'gratis', preco: 0,
@@ -47,7 +47,7 @@ export const CATALOGO_PADRAO = {
       foto: '/api/foto?padrao=abel', fotoAlt: 'Abel Ferreira impresso em 3D',
       licenca: LICENCA_GRATIS, linkExterno: 'https://makerworld.com/models/3817712',
       arquivo: '', arquivoNome: '', nomeCheckout: '', nomeCarrinho: '',
-      ativo: true, ordem: 3,
+      ativo: true, carrossel: true, ordem: 3,
     },
     {
       id: 'base-abel', nome: 'Base do Abel Ferreira — 14 Títulos', tipo: 'gratis', preco: 0,
@@ -56,7 +56,7 @@ export const CATALOGO_PADRAO = {
       licenca: LICENCA_GRATIS,
       linkExterno: 'https://makerworld.com/pt/models/3876036-base-for-abel-ferreira-action-figure#profileId-4489405',
       arquivo: '', arquivoNome: '', nomeCheckout: '', nomeCarrinho: '',
-      ativo: true, ordem: 4,
+      ativo: true, carrossel: true, ordem: 4,
     },
   ],
   // Produtos excluídos no painel saem da vitrine mas ficam aqui dentro,
@@ -161,6 +161,7 @@ export function produtoPublico(p) {
     descricao: p.descricao || '', foto: p.foto || '', fotoAlt: p.fotoAlt || p.nome,
     licenca: p.licenca || '', linkExterno: p.tipo === 'gratis' ? (p.linkExterno || '') : '',
     nomeCarrinho: p.nomeCarrinho || p.nome,
+    carrossel: p.carrossel !== false,
     disponivel: p.tipo === 'gratis' ? Boolean(p.linkExterno) : Boolean(p.arquivo),
   };
 }

@@ -46,6 +46,14 @@ legend{font-weight:900;padding:0 8px}
 .topo .espaco{flex:1}
 .topo button,.topo a{background:#12241a;color:#fff;border:1px solid #3a5a44;border-radius:999px;padding:8px 14px;font-weight:700;cursor:pointer;text-decoration:none;font-size:.9rem}
 .oculto{display:none!important}
+.contadores{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.contadores span{background:#0b120d;border:1px solid #1e3a26;border-radius:999px;padding:6px 12px;font-size:.88rem;color:#b7c9bb}
+.contadores b{color:#2bff62}
+#busca{margin:4px 0 14px}
+.interruptor{display:flex;align-items:center;gap:10px;background:#0b120d;border:1px solid #1e3a26;border-radius:12px;padding:12px;margin-top:14px;cursor:pointer;font-weight:800}
+.interruptor input{width:22px;height:22px;accent-color:#2bff62;flex:none}
+.interruptor .dica{display:block;margin-top:2px}
+.selo.carrossel{background:#123a22;color:#8dffab;border:1px solid #1e5a33}
 </style>
 </head>
 <body>
@@ -67,11 +75,13 @@ legend{font-weight:900;padding:0 8px}
 <section id="tela-painel" class="oculto">
  <div class="topo">
   <span class="espaco"></span>
-  <a href="/" target="_blank" rel="noopener">Ver a loja ↗</a>
+  <a href="https://www.leomaker3d.com.br/" target="_blank" rel="noopener">Ver na loja ↗</a>
   <button id="btn-sair">Sair</button>
  </div>
 
  <h2>Modelos na loja</h2>
+ <div class="contadores" id="contadores"></div>
+ <input type="text" id="busca" placeholder="🔎 Buscar modelo pelo nome…" autocomplete="off">
  <div id="lista"></div>
  <button class="btn" id="btn-novo">➕ Adicionar modelo novo</button>
 
@@ -115,8 +125,9 @@ legend{font-weight:900;padding:0 8px}
    <textarea id="f-licenca" maxlength="600"></textarea>
    <p class="dica">Uma linha por frase. Pra deixar um trecho em <b>negrito</b>, coloca **antes e depois** dele.</p>
 
-   <label><input type="checkbox" id="f-ativo" checked> Mostrar na vitrine</label>
-   <p class="dica">Desmarcado = some da loja, mas não apaga (dá pra voltar depois).</p>
+   <label class="interruptor"><input type="checkbox" id="f-ativo" checked><span>Mostrar na vitrine<span class="dica">Desmarcado = some da loja, mas não apaga (dá pra voltar depois).</span></span></label>
+
+   <label class="interruptor"><input type="checkbox" id="f-carrossel" checked><span>🎠 Mostrar no carrossel<span class="dica">O carrossel é aquela faixa grande que passa os modelos no topo da loja. Desmarcado = o modelo continua na grade, só não passa no carrossel.</span></span></label>
 
    <button class="btn" id="btn-salvar" type="submit">Salvar modelo</button>
    <button class="btn-sec" id="btn-cancelar" type="button">Cancelar</button>
@@ -187,8 +198,20 @@ async function abrirPainel() {
   desenharLista();
 }
 
+const noCarrossel = p => p.carrossel !== false;
+
 function desenharLista() {
-  $('lista').innerHTML = produtos.map((p, i) => {
+  const visiveis = produtos.filter(p => p.ativo).length;
+  const noCar = produtos.filter(p => p.ativo && noCarrossel(p)).length;
+  $('contadores').innerHTML =
+    '<span><b>' + produtos.length + '</b> modelos</span>'
+    + '<span><b>' + visiveis + '</b> na vitrine</span>'
+    + '<span>🎠 <b>' + noCar + '</b> no carrossel</span>';
+  const termo = ($('busca').value || '').trim().toLowerCase();
+  const filtrados = produtos
+    .map((p, i) => ({ p, i }))
+    .filter(({ p }) => !termo || p.nome.toLowerCase().includes(termo));
+  $('lista').innerHTML = filtrados.map(({ p, i }) => {
     const detalhe = p.tipo === 'pago'
       ? fmt(p.preco) + ' • ' + (p.arquivo
           ? (p.arquivoPresente === false ? '⚠️ arquivo não achado no servidor' : 'arquivo no servidor ✅')
@@ -198,19 +221,24 @@ function desenharLista() {
       + (p.foto ? '<img src="' + esc(p.foto) + '" alt="">' : '<img alt="">')
       + '<div class="info"><div class="nome">' + esc(p.nome)
       + (p.tipo === 'gratis' ? ' <span class="selo">GRÁTIS</span>' : '')
-      + (p.ativo ? '' : ' <span class="selo cinza">FORA DA VITRINE</span>') + '</div>'
+      + (p.ativo ? '' : ' <span class="selo cinza">FORA DA VITRINE</span>')
+      + (p.ativo && noCarrossel(p) ? ' <span class="selo carrossel">🎠 CARROSSEL</span>' : '') + '</div>'
       + '<div class="detalhe">' + detalhe + '</div>'
       + '<div class="linha-acoes">'
       + '<button data-acao="editar" data-i="' + i + '">✏️ Editar</button>'
       + '<button data-acao="alternar" data-i="' + i + '">' + (p.ativo ? '👁️ Esconder' : '👁️ Mostrar') + '</button>'
+      + '<button data-acao="carrossel" data-i="' + i + '">🎠 Carrossel: ' + (noCarrossel(p) ? 'ligado' : 'desligado') + '</button>'
+      + '<button data-acao="duplicar" data-i="' + i + '">📄 Duplicar</button>'
       + '</div></div>'
       + '<div class="acoes">'
       + '<button data-acao="subir" data-i="' + i + '" ' + (i === 0 ? 'disabled' : '') + ' aria-label="Subir">↑</button>'
       + '<button data-acao="descer" data-i="' + i + '" ' + (i === produtos.length - 1 ? 'disabled' : '') + ' aria-label="Descer">↓</button>'
       + '<button class="excluir" data-acao="excluir" data-i="' + i + '">🗑️</button>'
       + '</div></div>';
-  }).join('') || '<p class="sub">Nenhum modelo ainda. Adiciona o primeiro! 💚</p>';
+  }).join('') || '<p class="sub">' + (termo ? 'Nenhum modelo com esse nome. 🔎' : 'Nenhum modelo ainda. Adiciona o primeiro! 💚') + '</p>';
 }
+
+$('busca').addEventListener('input', desenharLista);
 
 $('lista').addEventListener('click', async e => {
   const btn = e.target.closest('button[data-acao]');
@@ -222,6 +250,18 @@ $('lista').addEventListener('click', async e => {
     if (btn.dataset.acao === 'alternar') {
       await api('salvar', { method: 'POST', body: JSON.stringify({ produto: { ...p, ativo: !p.ativo } }) });
       msg(p.ativo ? '👁️ "' + p.nome + '" saiu da vitrine.' : '✅ "' + p.nome + '" voltou pra vitrine.');
+    }
+    if (btn.dataset.acao === 'carrossel') {
+      const ligar = !noCarrossel(p);
+      await api('salvar', { method: 'POST', body: JSON.stringify({ produto: { ...p, carrossel: ligar } }) });
+      msg(ligar
+        ? '🎠 "' + p.nome + '" entrou no carrossel! Já está valendo na loja.'
+        : '🎠 "' + p.nome + '" saiu do carrossel (continua na grade da loja).');
+    }
+    if (btn.dataset.acao === 'duplicar') {
+      if (!confirm('Duplicar "' + p.nome + '"?\n\nA cópia nasce escondida, fora do carrossel e sem arquivo — você edita e sobe o arquivo dela antes de mostrar na loja.')) return;
+      await api('duplicar', { method: 'POST', body: JSON.stringify({ id: p.id }) });
+      msg('📄 Cópia de "' + p.nome + '" criada (escondida). Edita ela aqui na lista quando quiser.');
     }
     if (btn.dataset.acao === 'subir' || btn.dataset.acao === 'descer') {
       const ids = produtos.map(x => x.id);
@@ -269,6 +309,7 @@ function abrirForm(p) {
   $('f-descricao').value = p ? (p.descricao || '') : '';
   $('f-licenca').value = p ? (p.licenca || '') : LICENCA_PAGO;
   $('f-ativo').checked = p ? Boolean(p.ativo) : true;
+  $('f-carrossel').checked = p ? p.carrossel !== false : true;
   $('arquivo-atual').textContent = p && p.arquivo
     ? '(atual: ' + (p.arquivoNome || p.arquivo) + (p.arquivoTamanho ? ', ' + (p.arquivoTamanho / 1048576).toFixed(1) + ' MB' : '') + ')'
     : '';
@@ -328,6 +369,7 @@ $('form').addEventListener('submit', async e => {
       licenca: $('f-licenca').value.trim(),
       foto: existente ? existente.foto : '',
       ativo: $('f-ativo').checked,
+      carrossel: $('f-carrossel').checked,
     };
 
     // arquivo novo: sobe direto pro Blob privado antes de salvar
@@ -358,7 +400,7 @@ $('form').addEventListener('submit', async e => {
       body: JSON.stringify({ produto, fotoBase64: fotoBase64 || undefined }),
     });
     $('form').classList.add('oculto');
-    msg('✅ "' + nome + '" salvo! Já está valendo na loja.');
+    msg('✅ Salvo! "' + nome + '" já está valendo na loja.');
     await abrirPainel();
   } catch (err) {
     msg('❌ ' + (err.message || err), 'erro');
