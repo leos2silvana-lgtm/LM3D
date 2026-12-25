@@ -158,6 +158,7 @@ function msg(texto, tipo = 'ok') {
 async function api(acao, opcoes = {}) {
   const r = await fetch('/api/admin?acao=' + acao, {
     headers: { 'Content-Type': 'application/json' },
+    cache: 'no-store',
     ...opcoes,
   });
   const dados = await r.json().catch(() => ({}));
@@ -240,13 +241,15 @@ function desenharLista() {
 
 $('busca').addEventListener('input', desenharLista);
 
+let ocupado = false;
 $('lista').addEventListener('click', async e => {
   const btn = e.target.closest('button[data-acao]');
-  if (!btn || btn.disabled) return;
+  if (!btn || btn.disabled || ocupado) return;
+  ocupado = true;
   const i = Number(btn.dataset.i);
   const p = produtos[i];
   try {
-    if (btn.dataset.acao === 'editar') { abrirForm(p); return; }
+    if (btn.dataset.acao === 'editar') { ocupado = false; abrirForm(p); return; }
     if (btn.dataset.acao === 'alternar') {
       await api('salvar', { method: 'POST', body: JSON.stringify({ produto: { ...p, ativo: !p.ativo } }) });
       msg(p.ativo ? '👁️ "' + p.nome + '" saiu da vitrine.' : '✅ "' + p.nome + '" voltou pra vitrine.');
@@ -259,25 +262,32 @@ $('lista').addEventListener('click', async e => {
         : '🎠 "' + p.nome + '" saiu do carrossel (continua na grade da loja).');
     }
     if (btn.dataset.acao === 'duplicar') {
-      if (!confirm('Duplicar "' + p.nome + '"?\n\nA cópia nasce escondida, fora do carrossel e sem arquivo — você edita e sobe o arquivo dela antes de mostrar na loja.')) return;
+      if (!confirm('Duplicar "' + p.nome + '"?\n\nA cópia nasce escondida, fora do carrossel e sem arquivo — você edita e sobe o arquivo dela antes de mostrar na loja.')) { ocupado = false; return; }
       await api('duplicar', { method: 'POST', body: JSON.stringify({ id: p.id }) });
       msg('📄 Cópia de "' + p.nome + '" criada (escondida). Edita ela aqui na lista quando quiser.');
     }
     if (btn.dataset.acao === 'subir' || btn.dataset.acao === 'descer') {
-      const ids = produtos.map(x => x.id);
       const j = btn.dataset.acao === 'subir' ? i - 1 : i + 1;
-      [ids[i], ids[j]] = [ids[j], ids[i]];
+      // troca já na tela (otimista): o próximo clique parte da ordem nova,
+      // mesmo se a recarga demorar — era isso que impedia subir até o 1º
+      [produtos[i], produtos[j]] = [produtos[j], produtos[i]];
+      produtos.forEach((x, k) => { x.ordem = k + 1; });
+      desenharLista();
+      const ids = produtos.map(x => x.id);
       await api('reordenar', { method: 'POST', body: JSON.stringify({ ids }) });
-      msg('↕️ Ordem atualizada na vitrine.');
+      msg('✅ Ordem salva! \"' + p.nome + '\" agora está em ' + (j + 1) + 'º na vitrine e no carrossel.');
     }
     if (btn.dataset.acao === 'excluir') {
-      if (!confirm('Excluir "' + p.nome + '" da loja?\n\nEle sai da vitrine. Quem já comprou continua conseguindo baixar o arquivo.')) return;
+      if (!confirm('Excluir "' + p.nome + '" da loja?\n\nEle sai da vitrine. Quem já comprou continua conseguindo baixar o arquivo.')) { ocupado = false; return; }
       await api('excluir', { method: 'POST', body: JSON.stringify({ id: p.id }) });
       msg('🗑️ "' + p.nome + '" excluído da vitrine.');
     }
     await abrirPainel();
   } catch (err) {
     msg('❌ ' + err.message, 'erro');
+    await abrirPainel().catch(() => {});
+  } finally {
+    ocupado = false;
   }
 });
 

@@ -203,14 +203,15 @@ export default async function handler(req, res) {
   if (acao === 'reordenar') {
     const ids = Array.isArray(corpo?.ids) ? corpo.ids.map(String) : [];
     const atuais = new Set(catalogo.produtos.map(p => p.id));
-    if (ids.length !== atuais.size || ids.some(id => !atuais.has(id))) {
+    if (ids.length !== atuais.size || new Set(ids).size !== ids.length
+        || ids.some(id => !atuais.has(id))) {
       return json(res, 400, { erro: 'ordem inválida' });
     }
     ids.forEach((id, i) => {
       catalogo.produtos.find(p => p.id === id).ordem = i + 1;
     });
     await salvarCatalogo(catalogo);
-    return json(res, 200, { ok: true });
+    return json(res, 200, { ok: true, ids });
   }
 
   return json(res, 400, { erro: 'ação desconhecida' });

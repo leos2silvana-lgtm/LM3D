@@ -95,9 +95,16 @@ const CAMINHO_CATALOGO = 'catalogo/produtos.json';
 
 function normalizarCatalogo(dados) {
   if (!dados || !Array.isArray(dados.produtos)) return null;
+  // Ordem estável 1..n: produto sem `ordem` válida (ou empatado) fica na
+  // posição atual do array, sem embaralhar a loja. A próxima gravação
+  // persiste os números normalizados.
+  const produtos = dados.produtos
+    .map((p, i) => ({ p, i, ordem: Number.isFinite(Number(p?.ordem)) && Number(p.ordem) > 0 ? Number(p.ordem) : Infinity }))
+    .sort((a, b) => (a.ordem - b.ordem) || (a.i - b.i))
+    .map(({ p }, i) => ({ ...p, ordem: i + 1 }));
   return {
     versao: 1,
-    produtos: dados.produtos,
+    produtos,
     arquivados: Array.isArray(dados.arquivados) ? dados.arquivados : [],
     atualizadoEm: dados.atualizadoEm || null,
   };
@@ -116,7 +123,7 @@ export async function lerCatalogo() {
   }
   if (!blobConfigurado()) return structuredClone(CATALOGO_PADRAO);
   try {
-    const buf = await lerArquivoFonte(CAMINHO_CATALOGO);
+    const buf = await lerArquivoFonte(CAMINHO_CATALOGO, { semCache: true });
     if (!buf) return structuredClone(CATALOGO_PADRAO);
     return normalizarCatalogo(JSON.parse(buf.toString('utf8')))
       || structuredClone(CATALOGO_PADRAO);
@@ -137,11 +144,15 @@ export async function salvarCatalogo(catalogo) {
   const { put } = await import('@vercel/blob');
   await put(CAMINHO_CATALOGO, texto, {
     access: 'private', allowOverwrite: true, contentType: 'application/json',
+    cacheControlMaxAge: 60, // mínimo do Blob; leitura já ignora o cache
   });
 }
 
 export function produtosOrdenados(catalogo) {
-  return [...catalogo.produtos].sort((a, b) => (a.ordem || 0) - (b.ordem || 0));
+  return catalogo.produtos
+    .map((p, i) => ({ p, i }))
+    .sort((a, b) => ((a.p.ordem || Infinity) - (b.p.ordem || Infinity)) || (a.i - b.i))
+    .map(({ p }) => p);
 }
 
 // Acha o produto pra entrega/pedido: vitrine, desativado, arquivado ou legado.
@@ -162,6 +173,7 @@ export function produtoPublico(p) {
     licenca: p.licenca || '', linkExterno: p.tipo === 'gratis' ? (p.linkExterno || '') : '',
     nomeCarrinho: p.nomeCarrinho || p.nome,
     carrossel: p.carrossel !== false,
+    ordem: Number(p.ordem) || 0,
     disponivel: p.tipo === 'gratis' ? Boolean(p.linkExterno) : Boolean(p.arquivo),
   };
 }
@@ -349,7 +361,7 @@ export async function lerRegistrosPedidos(limite = 200) {
   const registros = [];
   for (const b of blobs) {
     try {
-      const r = await get(b.pathname, { access: 'private' });
+      const r = await get(b.pathname, { access: 'private', useCache: false });
       if (r?.statusCode === 200 && r.stream) {
         registros.push(JSON.parse(await new Response(r.stream).text()));
       }
@@ -371,21 +383,29 @@ export async function registrarPedido(pedido, dados) {
     if (!blobConfigurado()) return;
     let existente = {};
     try {
-      const buf = await lerArquivoFonte(`pedidos/${pedido}.json`);
+      const buf = await lerArquivoFonte(`pedidos/${pedido}.json`, { semCache: true });
       if (buf) existente = JSON.parse(buf.toString('utf8')) || {};
     } catch { /* sem registro anterior */ }
     const { put } = await import('@vercel/blob');
     await put(`pedidos/${pedido}.json`, JSON.stringify({ ...existente, ...dados }, null, 2), {
       access: 'private', allowOverwrite: true, contentType: 'application/json',
+      cacheControlMaxAge: 60,
     });
   } catch (e) {
     console.error('registrarPedido falhou:', e?.message);
   }
 }
 
-export async function lerArquivoFonte(pathname) {
+export async function lerArquivoFonte(pathname, opcoes = {}) {
   const { get } = await import('@vercel/blob');
-  const resultado = await get(pathname, { access: 'private' });
+  // semCache: ignora o cache CDN do Blob e lê a versão mais recente da
+  // origem. Essencial pra arquivos sobrescritos no mesmo caminho
+  // (catálogo/pedidos): sem isso, reordenar no painel "não ficava",
+  // porque cada leitura devolvia a ordem antiga em cache.
+  const resultado = await get(pathname, {
+    access: 'private',
+    ...(opcoes.semCache ? { useCache: false } : {}),
+  });
   if (!resultado || resultado.statusCode !== 200 || !resultado.stream) return null;
   return Buffer.from(await new Response(resultado.stream).arrayBuffer());
 }

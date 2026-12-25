@@ -221,6 +221,10 @@ document.getElementById('carProx').addEventListener('click',()=>{carIr(carIdx+1)
 })();
 
 function mostrarProdutos(lista){
+ // ordem do painel manda na grade e no carrossel (empate/sem ordem: posição recebida)
+ lista=(lista||[]).map((p,i)=>({p,i}))
+  .sort((a,b)=>((Number(a.p.ordem)||Infinity)-(Number(b.p.ordem)||Infinity))||(a.i-b.i))
+  .map(({p})=>p);
  PRODUTOS={};
  lista.forEach(p=>{if(p.tipo==='pago')PRODUTOS[p.id]={nome:p.nomeCarrinho||p.nome,preco:Number(p.preco)};});
  carrinho=carrinho.filter(id=>PRODUTOS[id]);
@@ -231,7 +235,7 @@ function mostrarProdutos(lista){
  render();
 }
 
-fetch('/api/produtos').then(r=>{if(!r.ok)throw new Error(r.status);return r.json();})
+fetch('/api/produtos',{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error(r.status);return r.json();})
  .then(d=>mostrarProdutos(Array.isArray(d.produtos)?d.produtos:RESERVA))
  .catch(()=>mostrarProdutos(RESERVA));
 
