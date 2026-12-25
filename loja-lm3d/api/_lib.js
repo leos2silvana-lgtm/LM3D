@@ -373,6 +373,18 @@ export async function lerRegistrosPedidos(limite = 200) {
   }
   return registros;
 }
+// Um registro só, pelo código do pedido (null se não existe).
+export async function lerRegistroPedido(pedido) {
+  if (process.env.LM3D_PEDIDOS_ARQUIVO) {
+    const registros = await lerPedidosArquivoTeste();
+    return registros.find(r => r.pedido === pedido) || null;
+  }
+  if (!blobConfigurado()) return null;
+  try {
+    const buf = await lerArquivoFonte(`pedidos/${pedido}.json`, { semCache: true });
+    return buf ? JSON.parse(buf.toString('utf8')) : null;
+  } catch { return null; }
+}
 export async function registrarPedido(pedido, dados) {
   try {
     if (process.env.LM3D_PEDIDOS_ARQUIVO) {

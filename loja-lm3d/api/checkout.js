@@ -5,7 +5,8 @@ import {
   lerCatalogo, SITE_URL, mpToken, mpFetch, montarExternalReference,
   registrarPedido, lerCorpo, json,
 } from './_lib.js';
-import { sessaoDaRequisicao } from './_auth.js';
+import { sessaoDaRequisicao, emailValido, normalizarEmail } from './_auth.js';
+import { emailDownloadAtivo } from './_email.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return json(res, 405, { erro: 'método não permitido' });
@@ -31,9 +32,26 @@ export default async function handler(req, res) {
   const pedido = `LM3D-${hoje}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
   const externalReference = montarExternalReference(pedido, itens);
   const total = itens.reduce((s, p) => s + Number(p.preco), 0);
-  // Cliente logado: amarra o pedido ao e-mail da conta já no checkout,
-  // pra aparecer em "Meus pedidos" mesmo se o Pix vier sem e-mail.
+  // E-mail de entrega: o que o cliente digitou no carrinho (ou o da conta
+  // logada). É pra ele que vai o link de download e é ele que amarra o
+  // pedido em "Meus pedidos" — o payer.email do Pix de convidado pode vir
+  // inválido. Com o envio automático ativo, e-mail válido é obrigatório;
+  // desligado, é opcional (mas se digitar, tem que ser válido).
   const sessao = sessaoDaRequisicao(req);
+  const emailDigitado = normalizarEmail(corpo?.email);
+  if (emailDigitado && !emailValido(emailDigitado)) {
+    return json(res, 400, {
+      erro: 'Confere o e-mail digitado — parece faltar alguma coisa (ex.: nome@gmail.com).',
+      codigo: 'email_invalido',
+    });
+  }
+  const emailEntrega = emailDigitado || (emailValido(sessao?.email) ? normalizarEmail(sessao.email) : '');
+  if (emailDownloadAtivo() && !emailEntrega) {
+    return json(res, 400, {
+      erro: 'Informe seu e-mail pra receber o arquivo depois do pagamento.',
+      codigo: 'email_obrigatorio',
+    });
+  }
 
   const { status, corpo: pref } = await mpFetch('/checkout/preferences', {
     method: 'POST',
@@ -44,7 +62,7 @@ export default async function handler(req, res) {
         currency_id: 'BRL', unit_price: Number(p.preco),
       })),
       external_reference: externalReference,
-      ...(sessao?.email ? { payer: { email: sessao.email } } : {}),
+      ...(emailEntrega ? { payer: { email: emailEntrega } } : {}),
       statement_descriptor: 'LM3D',
       back_urls: {
         success: `${SITE_URL}/obrigado.html`,
@@ -65,7 +83,8 @@ export default async function handler(req, res) {
   await registrarPedido(pedido, {
     pedido, produtos: itens.map(p => p.id), total, status: 'aguardando_pagamento',
     preferencia: pref.id, criadoEm: new Date().toISOString(),
-    ...(sessao?.email ? { email: sessao.email, nome: sessao.nome || '' } : {}),
+    ...(emailEntrega ? { email: emailEntrega } : {}),
+    ...(sessao?.nome ? { nome: sessao.nome } : {}),
   });
   return json(res, 200, { pedido, total, init_point: pref.init_point });
 }

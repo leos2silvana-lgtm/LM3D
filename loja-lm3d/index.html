@@ -73,6 +73,11 @@ footer{text-align:center;color:#8fa694;padding:26px 16px;border-top:3px solid tr
 .btn-sec{background:transparent;color:#fff;border:1px solid #3a5a44;border-radius:12px;padding:12px;width:100%;font-weight:700;cursor:pointer;margin-top:10px}
 .btn-limpar{background:transparent;color:#ff8a8a;border:1px solid #6a2b2b;border-radius:12px;padding:12px;width:100%;font-weight:700;cursor:pointer;margin-top:10px}
 .vazio{color:#b7c9bb;text-align:center;padding:30px 0}
+.campo-email{margin:14px 0 4px;text-align:left}
+.campo-email label{display:block;font-weight:800;margin-bottom:6px}
+.campo-email input{width:100%;box-sizing:border-box;background:#050807;color:#fff;border:1px solid #3a5a44;border-radius:12px;padding:13px;font-size:1rem}
+.campo-email input:focus{outline:2px solid #2bff62;border-color:transparent}
+.campo-email p{color:#b7c9bb;font-size:.88rem;margin-top:6px;line-height:1.45}
 </style>
 </head>
 <body>
@@ -141,6 +146,8 @@ const RESERVA=[
 ];
 let PRODUTOS={};
 let carrinho=[];
+let emailAtivo=false; // e-mail automático de download (vem de /api/status)
+let emailCarrinho=''; // preservado entre renderizações do carrinho
 const fmt=v=>Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const esc=t=>String(t??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 // licença: texto simples, **trecho** vira negrito, quebra de linha vira <br>
@@ -251,17 +258,39 @@ function render(){
  if(!carrinho.length){box.innerHTML='<p class="vazio">Seu carrinho está vazio.</p>';rod.innerHTML='';return;}
  box.innerHTML=carrinho.map((id,i)=>'<div class="item"><span>'+esc(PRODUTOS[id].nome)+'</span><span>'+fmt(PRODUTOS[id].preco)+' <a href="#" onclick="remover('+i+');return false" aria-label="Remover">✕</a></span></div>').join('');
  const total=carrinho.reduce((s,id)=>s+PRODUTOS[id].preco,0);
+ const campoEmail=emailAtivo
+  ?'<div class="campo-email"><label for="email-entrega">📧 Seu e-mail pra receber o arquivo</label>'
+   +'<input id="email-entrega" type="email" inputmode="email" autocomplete="email" placeholder="nome@gmail.com" value="'+esc(emailCarrinho)+'" oninput="emailCarrinho=this.value">'
+   +'<p>Assim que o pagamento aprovar, o link de download chega neste e-mail. Confere se digitou certinho! 💚</p></div>'
+  :'<div class="campo-email"><label for="email-entrega">📧 Seu e-mail (opcional)</label>'
+   +'<input id="email-entrega" type="email" inputmode="email" autocomplete="email" placeholder="nome@gmail.com" value="'+esc(emailCarrinho)+'" oninput="emailCarrinho=this.value">'
+   +'<p>Serve pra localizar sua compra depois em <b>Meus pedidos</b>, usando o mesmo e-mail.</p></div>';
  rod.innerHTML='<div class="total">Total: '+fmt(total)+'</div>'
+  +campoEmail
   +'<button class="btn" id="btn-pagar" onclick="pagarMercadoPago()">Pagar agora — Pix, cartão ou boleto</button>'
-  +'<p style="color:#b7c9bb;font-size:.88rem;margin-top:10px;text-align:center">Pagamento seguro pelo Mercado Pago. Download liberado após a confirmação, com o arquivo marcado com sua identificação.<br><b>Pagou no Pix pelo app do banco? Volta pra esta página</b> que o botão de baixar aparece aqui — e se fechar sem querer, entra em <b>Meus pedidos</b> com o mesmo e-mail da compra pra baixar.</p>'
+  +'<p style="color:#b7c9bb;font-size:.88rem;margin-top:10px;text-align:center">Pagamento seguro pelo Mercado Pago. Download liberado após a confirmação, com o arquivo marcado com sua identificação.'+(emailAtivo?'<br><b>Pagou no Pix pelo app do banco?</b> Sem problema: o link de download chega no seu e-mail assim que aprovar.':'<br><b>Pagou no Pix pelo app do banco? Volta pra esta página</b> que o botão de baixar aparece aqui — e se fechar sem querer, entra em <b>Meus pedidos</b> com o mesmo e-mail da compra pra baixar.')+'</p>'
   +'<button class="btn-sec" onclick="finalizar()">Prefiro finalizar pelo WhatsApp</button>'
   +'<button class="btn-limpar" onclick="limparCarrinho()">Limpar carrinho</button>';
 }
 async function pagarMercadoPago(){
+ const campo=document.getElementById('email-entrega');
+ const email=(campo?campo.value:emailCarrinho).trim().toLowerCase();
+ emailCarrinho=email;
+ const emailOk=/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email);
+ if(emailAtivo&&!emailOk){
+  alert('Informe um e-mail válido pra receber o arquivo depois do pagamento. Ex.: nome@gmail.com');
+  if(campo)campo.focus();
+  return;
+ }
+ if(email&&!emailOk){
+  alert('Confere o e-mail digitado — parece faltar alguma coisa. Ex.: nome@gmail.com');
+  if(campo)campo.focus();
+  return;
+ }
  const btn=document.getElementById('btn-pagar');
  btn.disabled=true;btn.textContent='Abrindo pagamento seguro…';
  try{
-  const r=await fetch('/api/checkout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items:carrinho})});
+  const r=await fetch('/api/checkout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items:carrinho,email})});
   const dados=await r.json();
   if(r.ok&&dados.init_point){location.href=dados.init_point;return;}
   alert(dados.erro||'Não consegui abrir o pagamento agora. Tenta de novo ou finaliza pelo WhatsApp.');
@@ -280,6 +309,8 @@ function abrirCarrinho(){document.getElementById('overlay').style.display='block
 function fecharCarrinho(){document.getElementById('overlay').style.display='none';document.getElementById('painel').style.display='none';}
 render();
 fetch('/api/status').then(r=>r.json()).then(d=>{
+ emailAtivo=Boolean(d.emailDownloadAtivo);
+ if(carrinho.length)render();
  if(!d.pagamentoConfigurado){
   document.getElementById('aviso').innerHTML='💳 <b>Pagamento automático em implantação:</b> por enquanto você finaliza a compra pelo WhatsApp — é só adicionar ao carrinho e tocar em finalizar. Pix, cartão e boleto pelo Mercado Pago chegam em breve, com download liberado após a confirmação.';
  }
@@ -290,6 +321,7 @@ fetch('/api/auth/me').then(r=>r.json()).then(me=>{
  const b=document.getElementById('btnEntrar');
  b.textContent=me.logado?'Meus pedidos':'Entrar';
  b.hidden=false;
+ if(me.logado&&me.email&&!emailCarrinho){emailCarrinho=me.email;if(carrinho.length)render();}
 }).catch(()=>{});
 </script>
 </body>
