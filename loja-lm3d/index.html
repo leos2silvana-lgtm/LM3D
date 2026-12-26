@@ -156,7 +156,7 @@ const fmt=v=>Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})
 const esc=t=>String(t??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 // licença: texto simples, **trecho** vira negrito, quebra de linha vira <br>
 const licencaHtml=t=>esc(t).replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/\n/g,'<br>');
-// promoção: precoDe maior que o preço vira "de R$ X" riscado + selo -NN%
+// promoção (2026-12-26): precoDe maior que o preço vira "de R$ X" riscado + selo -NN%
 const promoHtml=p=>{
  const de=Number(p.precoDe),por=Number(p.preco);
  if(!(de>por&&por>0))return '';
