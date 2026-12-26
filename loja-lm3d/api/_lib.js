@@ -107,7 +107,30 @@ const PRODUTOS_NOVOS = [
   },
 ];
 
+// Capas padronizadas em pôster (2026-12-25, pedido do Leonardo): troca só a
+// foto exibida dos produtos abaixo, sem tocar em preço/ordem/descrição/link.
+// Vale enquanto a foto gravada for a antiga conhecida; se ele trocar a foto
+// no painel depois, a foto dele vence e esta mescla para de valer pra ela.
+const CAPAS_POSTER = {
+  'edmundo-animal': '/api/foto?caminho=fotos/edmundo-animal-1798171911439.jpg',
+  'diorama': '/api/foto?padrao=diorama',
+  'jesus': '/api/foto?padrao=jesus',
+  'abel': '/api/foto?padrao=abel',
+  'base-abel': '/api/foto?padrao=base-abel',
+};
+function comCapasPoster(catalogo) {
+  return {
+    ...catalogo,
+    produtos: catalogo.produtos.map(p => (
+      CAPAS_POSTER[p.id] && p.foto === CAPAS_POSTER[p.id]
+        ? { ...p, foto: `/api/foto?padrao=${p.id}&v=poster-20261225` }
+        : p
+    )),
+  };
+}
+
 function comProdutosNovos(catalogo) {
+  catalogo = comCapasPoster(catalogo);
   const conhecidos = new Set([
     ...catalogo.produtos.map(p => p.id),
     ...catalogo.arquivados.map(p => p.id),
