@@ -129,8 +129,29 @@ function comCapasPoster(catalogo) {
   };
 }
 
+// Promoção do Diorama (2026-12-26, pedido e confirmação do Leonardo):
+// de R$ 199 por R$ 99 — preço de venda real no checkout é 99.
+// Vale enquanto o preço gravado for o antigo conhecido (39,90) ou já
+// for o resultado desta mescla persistido por uma gravação do painel
+// (99 com precoDe 199). Se ele mudar o preço do diorama no painel, o
+// preço dele vence e a promoção sai (montarProduto derruba o precoDe).
+const PROMO_DIORAMA = { precoAntigo: 39.90, preco: 99, precoDe: 199 };
+function comPromocaoDiorama(catalogo) {
+  return {
+    ...catalogo,
+    produtos: catalogo.produtos.map(p => {
+      if (p.id !== 'diorama' || p.tipo !== 'pago') return p;
+      const preco = Number(p.preco);
+      const jaMesclado = preco === PROMO_DIORAMA.preco
+        && Number(p.precoDe) === PROMO_DIORAMA.precoDe;
+      if (preco !== PROMO_DIORAMA.precoAntigo && !jaMesclado) return p;
+      return { ...p, preco: PROMO_DIORAMA.preco, precoDe: PROMO_DIORAMA.precoDe };
+    }),
+  };
+}
+
 function comProdutosNovos(catalogo) {
-  catalogo = comCapasPoster(catalogo);
+  catalogo = comPromocaoDiorama(comCapasPoster(catalogo));
   const conhecidos = new Set([
     ...catalogo.produtos.map(p => p.id),
     ...catalogo.arquivados.map(p => p.id),
@@ -222,6 +243,9 @@ export function produtoPublico(p) {
   return {
     id: p.id, nome: p.nome, tipo: p.tipo,
     preco: p.tipo === 'pago' ? Number(p.preco) || 0 : 0,
+    // preço "de" da promoção (riscado na vitrine); só quando maior que o preço
+    precoDe: p.tipo === 'pago' && Number(p.precoDe) > Number(p.preco)
+      ? Number(p.precoDe) : 0,
     descricao: p.descricao || '', foto: p.foto || '', fotoAlt: p.fotoAlt || p.nome,
     licenca: p.licenca || '', linkExterno: p.tipo === 'gratis' ? (p.linkExterno || '') : '',
     nomeCarrinho: p.nomeCarrinho || p.nome,

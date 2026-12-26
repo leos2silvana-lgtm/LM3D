@@ -57,6 +57,11 @@ function montarProduto(entrada, existente) {
     produto: {
       id: existente?.id || texto(entrada.id, 60),
       nome, tipo, preco,
+      // precoDe (promoção) só sobrevive a edição que NÃO muda o preço;
+      // mudou o preço no painel, a promoção sai e vale o preço dele.
+      ...(tipo === 'pago' && existente && preco === Number(existente.preco)
+        && Number(existente.precoDe) > preco
+        ? { precoDe: Number(existente.precoDe) } : {}),
       descricao: texto(entrada.descricao, 300),
       foto, fotoAlt: texto(entrada.fotoAlt, 120) || `${nome} impresso em 3D`,
       licenca: texto(entrada.licenca, 600),
