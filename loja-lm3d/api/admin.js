@@ -30,6 +30,36 @@ function montarProduto(entrada, existente) {
     }
   }
 
+  // Desconto opcional (só pago): ele informa o preço promocional direto
+  // OU a % sobre o preço normal. Campo vazio nos dois = sem promoção.
+  // Campo ausente (cliente antigo) preserva o desconto já cadastrado;
+  // os botões rápidos do painel mandam o produto inteiro, com os campos.
+  let precoPromo = 0;
+  let descontoPct = 0;
+  if (tipo === 'pago') {
+    const temPromo = entrada.precoPromo !== undefined;
+    const temPct = entrada.descontoPct !== undefined;
+    const brutoPromo = temPromo ? entrada.precoPromo : existente?.precoPromo;
+    const brutoPct = temPct ? entrada.descontoPct : existente?.descontoPct;
+    const txtPct = String(brutoPct ?? '').trim().replace(',', '.').replace('%', '');
+    const txtPromo = String(brutoPromo ?? '').trim().replace(',', '.');
+    if (txtPct) {
+      descontoPct = Math.round(Number(txtPct) * 100) / 100;
+      if (!Number.isFinite(descontoPct) || descontoPct < 1 || descontoPct > 90) {
+        return { erro: 'desconto em % precisa ficar entre 1 e 90' };
+      }
+      precoPromo = Math.round(preco * 100 * (1 - descontoPct / 100)) / 100;
+      if (!(precoPromo > 0 && precoPromo < preco)) {
+        return { erro: 'com esse desconto o preço promocional não fica válido' };
+      }
+    } else if (txtPromo) {
+      precoPromo = Math.round(Number(txtPromo) * 100) / 100;
+      if (!Number.isFinite(precoPromo) || precoPromo <= 0 || precoPromo >= preco) {
+        return { erro: 'preço promocional precisa ser maior que zero e menor que o preço normal' };
+      }
+    }
+  }
+
   let linkExterno = '';
   if (tipo === 'gratis') {
     linkExterno = texto(entrada.linkExterno, 500);
@@ -57,11 +87,9 @@ function montarProduto(entrada, existente) {
     produto: {
       id: existente?.id || texto(entrada.id, 60),
       nome, tipo, preco,
-      // precoDe (promoção) só sobrevive a edição que NÃO muda o preço;
-      // mudou o preço no painel, a promoção sai e vale o preço dele.
-      ...(tipo === 'pago' && existente && preco === Number(existente.preco)
-        && Number(existente.precoDe) > preco
-        ? { precoDe: Number(existente.precoDe) } : {}),
+      // desconto: só grava os campos quando há promoção ativa
+      ...(precoPromo > 0 ? { precoPromo } : {}),
+      ...(descontoPct > 0 ? { descontoPct } : {}),
       descricao: texto(entrada.descricao, 300),
       foto, fotoAlt: texto(entrada.fotoAlt, 120) || `${nome} impresso em 3D`,
       licenca: texto(entrada.licenca, 600),

@@ -129,29 +129,36 @@ function comCapasPoster(catalogo) {
   };
 }
 
-// Promoção do Diorama (2026-12-26, pedido e confirmação do Leonardo):
-// de R$ 199 por R$ 99 — preço de venda real no checkout é 99.
-// Vale enquanto o preço gravado for o antigo conhecido (39,90) ou já
-// for o resultado desta mescla persistido por uma gravação do painel
-// (99 com precoDe 199). Se ele mudar o preço do diorama no painel, o
-// preço dele vence e a promoção sai (montarProduto derruba o precoDe).
-const PROMO_DIORAMA = { precoAntigo: 39.90, preco: 99, precoDe: 199 };
-function comPromocaoDiorama(catalogo) {
+// Desconto por produto (2026-12-26, pedido do Leonardo): o cadastro
+// guarda o preço NORMAL em `preco` e, opcionalmente, `precoPromo`
+// (preço promocional) e/ou `descontoPct` (% que gerou o promocional,
+// quando ele escolheu por %). Quem cobra/exibe usa precoVenda().
+// A promoção fixa do diorama (de 199 por 99, mescla no código) foi
+// desfeita no mesmo dia a pedido dele: se uma gravação do painel tiver
+// persistido aquele resultado (99 com precoDe 199), volta pra 39,90.
+function desfazerPromocaoDiorama(catalogo) {
   return {
     ...catalogo,
     produtos: catalogo.produtos.map(p => {
-      if (p.id !== 'diorama' || p.tipo !== 'pago') return p;
-      const preco = Number(p.preco);
-      const jaMesclado = preco === PROMO_DIORAMA.preco
-        && Number(p.precoDe) === PROMO_DIORAMA.precoDe;
-      if (preco !== PROMO_DIORAMA.precoAntigo && !jaMesclado) return p;
-      return { ...p, preco: PROMO_DIORAMA.preco, precoDe: PROMO_DIORAMA.precoDe };
+      if (p.id !== 'diorama' || Number(p.preco) !== 99 || Number(p.precoDe) !== 199) return p;
+      const { precoDe, ...resto } = p;
+      return { ...resto, preco: 39.90 };
     }),
   };
 }
 
+// Preço que o cliente paga: promocional quando válido, senão o normal.
+export function precoVenda(p) {
+  const normal = Number(p?.preco) || 0;
+  const promo = Number(p?.precoPromo) || 0;
+  if (p?.tipo === 'pago' && promo > 0 && promo < normal) {
+    return Math.round(promo * 100) / 100;
+  }
+  return normal;
+}
+
 function comProdutosNovos(catalogo) {
-  catalogo = comPromocaoDiorama(comCapasPoster(catalogo));
+  catalogo = desfazerPromocaoDiorama(comCapasPoster(catalogo));
   const conhecidos = new Set([
     ...catalogo.produtos.map(p => p.id),
     ...catalogo.arquivados.map(p => p.id),
@@ -242,10 +249,11 @@ export function acharProduto(catalogo, id) {
 export function produtoPublico(p) {
   return {
     id: p.id, nome: p.nome, tipo: p.tipo,
-    preco: p.tipo === 'pago' ? Number(p.preco) || 0 : 0,
-    // preço "de" da promoção (riscado na vitrine); só quando maior que o preço
-    precoDe: p.tipo === 'pago' && Number(p.precoDe) > Number(p.preco)
-      ? Number(p.precoDe) : 0,
+    // vitrine/carrinho: `preco` é o que paga (promocional, se houver)
+    // e `precoDe` é o normal riscado (0 = sem desconto)
+    preco: p.tipo === 'pago' ? precoVenda(p) : 0,
+    precoDe: p.tipo === 'pago' && precoVenda(p) < Number(p.preco)
+      ? Number(p.preco) : 0,
     descricao: p.descricao || '', foto: p.foto || '', fotoAlt: p.fotoAlt || p.nome,
     licenca: p.licenca || '', linkExterno: p.tipo === 'gratis' ? (p.linkExterno || '') : '',
     nomeCarrinho: p.nomeCarrinho || p.nome,
@@ -274,7 +282,7 @@ export function iguais(a, b) {
 // Formato antigo (4 partes): total recalculado pelos preços LEGADO.
 export function montarExternalReference(pedido, itens) {
   const ids = itens.map(p => p.id);
-  const totalCentavos = itens.reduce((s, p) => s + Math.round(Number(p.preco) * 100), 0);
+  const totalCentavos = itens.reduce((s, p) => s + Math.round(precoVenda(p) * 100), 0);
   const base = `LM3D.${pedido}.${ids.join('_')}.${totalCentavos}`;
   return `${base}.${assinar(base, 24)}`;
 }

@@ -143,7 +143,7 @@ footer{text-align:center;color:#8fa694;padding:26px 16px;border-top:3px solid tr
 // (/api/checkout, preços validados lá) e o download só libera após o
 // pagamento aprovado e reconferido no servidor. WhatsApp segue de alternativa.
 const RESERVA=[
- {id:'diorama',nome:'Diorama Palmeiras',tipo:'pago',preco:99,precoDe:199,descricao:'Lutador verde, base com as lápides dos rivais. 100% multipart.',foto:'/api/foto?padrao=diorama',fotoAlt:'Diorama Palmeiras impresso em 3D',licenca:'**✅ Venda a peça impressa à vontade.**\n🚫 Arquivo digital **não pode ser repassado**.\n⚠️ **Marcado digitalmente** — vazamento implica **processos judiciais**.',linkExterno:'',nomeCarrinho:'Diorama Palmeiras (STL)',disponivel:true},
+ {id:'diorama',nome:'Diorama Palmeiras',tipo:'pago',preco:39.90,descricao:'Lutador verde, base com as lápides dos rivais. 100% multipart.',foto:'/api/foto?padrao=diorama',fotoAlt:'Diorama Palmeiras impresso em 3D',licenca:'**✅ Venda a peça impressa à vontade.**\n🚫 Arquivo digital **não pode ser repassado**.\n⚠️ **Marcado digitalmente** — vazamento implica **processos judiciais**.',linkExterno:'',nomeCarrinho:'Diorama Palmeiras (STL)',disponivel:true},
  {id:'jesus',nome:'Jesus Maneiro',tipo:'pago',preco:29.90,descricao:'100% multipart, configurado no fatiador com suportes. É só imprimir!',foto:'/api/foto?padrao=jesus',fotoAlt:'Jesus Maneiro impresso em 3D',licenca:'**✅ Venda a peça impressa à vontade.**\n🚫 Arquivo digital **não pode ser repassado**.\n⚠️ **Marcado digitalmente** — vazamento implica **processos judiciais**.',linkExterno:'',nomeCarrinho:'Jesus Maneiro (STL)',disponivel:true},
  {id:'abel',nome:'Abel Ferreira',tipo:'gratis',preco:0,descricao:'STL grátis no MakerWorld. Deixa seu like e boost! 💚',foto:'/api/foto?padrao=abel',fotoAlt:'Abel Ferreira impresso em 3D',licenca:'**✅ Venda a peça impressa à vontade.**\n🚫 Arquivo não pode ser repassado.',linkExterno:'https://makerworld.com/models/3817712',nomeCarrinho:'Abel Ferreira',disponivel:true},
  {id:'base-abel',nome:'Base do Abel Ferreira — 14 Títulos',tipo:'gratis',preco:0,descricao:'Base do action figure do Abel. Grátis no MakerWorld — deixa like e boost! 💚',foto:'/api/foto?padrao=base-abel',fotoAlt:'Base do Abel Ferreira 14 Títulos impressa em 3D',licenca:'**✅ Venda a peça impressa à vontade.**\n🚫 Arquivo não pode ser repassado.',linkExterno:'https://makerworld.com/pt/models/3876036-base-for-abel-ferreira-action-figure#profileId-4489405',nomeCarrinho:'Base do Abel Ferreira — 14 Títulos',disponivel:true}
@@ -156,7 +156,7 @@ const fmt=v=>Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})
 const esc=t=>String(t??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 // licença: texto simples, **trecho** vira negrito, quebra de linha vira <br>
 const licencaHtml=t=>esc(t).replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/\n/g,'<br>');
-// promoção (2026-12-26): precoDe maior que o preço vira "de R$ X" riscado + selo -NN%
+// desconto do painel: precoDe (normal) maior que preco (promocional) vira "de R$ X" riscado + selo -NN%
 const promoHtml=p=>{
  const de=Number(p.precoDe),por=Number(p.preco);
  if(!(de>por&&por>0))return '';

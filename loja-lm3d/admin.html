@@ -100,8 +100,25 @@ legend{font-weight:900;padding:0 8px}
    </div>
 
    <div id="bloco-pago">
-    <label for="f-preco">Preço (R$)</label>
+    <label for="f-preco">Preço normal (R$)</label>
     <input type="text" id="f-preco" inputmode="decimal" placeholder="Ex.: 34,90">
+
+    <label>🏷️ Desconto (opcional)</label>
+    <div class="radio-linha">
+     <label><input type="radio" name="f-desconto" value="sem" checked>Sem desconto</label>
+     <label><input type="radio" name="f-desconto" value="preco">Por preço</label>
+     <label><input type="radio" name="f-desconto" value="pct">Por %</label>
+    </div>
+    <div id="bloco-desconto-preco" class="oculto">
+     <label for="f-preco-promo">Preço promocional (R$)</label>
+     <input type="text" id="f-preco-promo" inputmode="decimal" placeholder="Ex.: 24,90">
+    </div>
+    <div id="bloco-desconto-pct" class="oculto">
+     <label for="f-desconto-pct">Desconto (%)</label>
+     <input type="text" id="f-desconto-pct" inputmode="decimal" placeholder="Ex.: 30">
+    </div>
+    <p class="dica" id="desconto-previa" style="margin-top:8px"></p>
+    <p class="dica">Na loja aparece o preço normal riscado, o promocional e o selo com a %. O cliente paga o promocional. Pra tirar a promoção, volta aqui e marca “Sem desconto”.</p>
     <label for="f-arquivo">Arquivo do modelo (3MF ou STL) <span class="dica" id="arquivo-atual"></span></label>
     <input type="file" id="f-arquivo" accept=".3mf,.stl,.zip">
     <p class="dica">Vai pro armazenamento <b>privado</b> — ninguém baixa sem pagar. Prefere <b>3MF</b>: a marca com o nome do comprador vai dentro do arquivo. STL solto é entregue num ZIP com a licença junto. Deixa vazio pra manter o arquivo atual.</p>
@@ -213,8 +230,12 @@ function desenharLista() {
     .map((p, i) => ({ p, i }))
     .filter(({ p }) => !termo || p.nome.toLowerCase().includes(termo));
   $('lista').innerHTML = filtrados.map(({ p, i }) => {
+    const precoTxt = p.tipo === 'pago' && Number(p.precoPromo) > 0 && Number(p.precoPromo) < Number(p.preco)
+      ? 'de ' + fmt(p.preco) + ' por ' + fmt(p.precoPromo)
+        + ' (-' + Math.round((1 - p.precoPromo / p.preco) * 100) + '%)'
+      : fmt(p.preco);
     const detalhe = p.tipo === 'pago'
-      ? fmt(p.preco) + ' • ' + (p.arquivo
+      ? precoTxt + ' • ' + (p.arquivo
           ? (p.arquivoPresente === false ? '⚠️ arquivo não achado no servidor' : 'arquivo no servidor ✅')
           : '⚠️ sem arquivo (não vende até enviar)')
       : 'Grátis • link externo';
@@ -222,6 +243,7 @@ function desenharLista() {
       + (p.foto ? '<img src="' + esc(p.foto) + '" alt="">' : '<img alt="">')
       + '<div class="info"><div class="nome">' + esc(p.nome)
       + (p.tipo === 'gratis' ? ' <span class="selo">GRÁTIS</span>' : '')
+      + (p.tipo === 'pago' && Number(p.precoPromo) > 0 && Number(p.precoPromo) < Number(p.preco) ? ' <span class="selo">🏷️ PROMOÇÃO</span>' : '')
       + (p.ativo ? '' : ' <span class="selo cinza">FORA DA VITRINE</span>')
       + (p.ativo && noCarrossel(p) ? ' <span class="selo carrossel">🎠 CARROSSEL</span>' : '') + '</div>'
       + '<div class="detalhe">' + detalhe + '</div>'
@@ -306,6 +328,38 @@ function ajustarBlocos() {
 }
 document.querySelectorAll('input[name="f-tipo"]').forEach(r => r.addEventListener('change', ajustarBlocos));
 
+function descontoAtual() {
+  return document.querySelector('input[name="f-desconto"]:checked').value;
+}
+function numBR(v) {
+  const n = Number(String(v ?? '').trim().replace(',', '.').replace('%', ''));
+  return Number.isFinite(n) ? n : NaN;
+}
+function ajustarDesconto() {
+  const modo = descontoAtual();
+  $('bloco-desconto-preco').classList.toggle('oculto', modo !== 'preco');
+  $('bloco-desconto-pct').classList.toggle('oculto', modo !== 'pct');
+  const normal = numBR($('f-preco').value);
+  const prev = $('desconto-previa');
+  if (modo === 'sem') { prev.textContent = ''; return; }
+  let promo = NaN;
+  if (modo === 'preco') promo = numBR($('f-preco-promo').value);
+  else {
+    const pct = numBR($('f-desconto-pct').value);
+    if (pct >= 1 && pct <= 90 && normal > 0) promo = Math.round(normal * 100 * (1 - pct / 100)) / 100;
+  }
+  if (normal > 0 && promo > 0 && promo < normal) {
+    prev.textContent = 'Na loja: de ' + fmt(normal) + ' por ' + fmt(promo)
+      + ' (-' + Math.round((1 - promo / normal) * 100) + '%) ✅';
+  } else {
+    prev.textContent = modo === 'pct'
+      ? '⚠️ A % precisa ficar entre 1 e 90.'
+      : '⚠️ O promocional precisa ser menor que o preço normal.';
+  }
+}
+document.querySelectorAll('input[name="f-desconto"]').forEach(r => r.addEventListener('change', ajustarDesconto));
+['f-preco', 'f-preco-promo', 'f-desconto-pct'].forEach(id => $(id).addEventListener('input', ajustarDesconto));
+
 function abrirForm(p) {
   fotoBase64 = '';
   $('f-foto').value = '';
@@ -315,6 +369,12 @@ function abrirForm(p) {
   $('f-nome').value = p ? p.nome : '';
   document.querySelector('input[name="f-tipo"][value="' + (p ? p.tipo : 'pago') + '"]').checked = true;
   $('f-preco').value = p && p.tipo === 'pago' ? String(p.preco).replace('.', ',') : '';
+  const modoDesconto = p && Number(p.descontoPct) > 0 ? 'pct'
+    : (p && Number(p.precoPromo) > 0 ? 'preco' : 'sem');
+  document.querySelector('input[name="f-desconto"][value="' + modoDesconto + '"]').checked = true;
+  $('f-preco-promo').value = p && Number(p.precoPromo) > 0 ? String(p.precoPromo).replace('.', ',') : '';
+  $('f-desconto-pct').value = p && Number(p.descontoPct) > 0 ? String(p.descontoPct).replace('.', ',') : '';
+  ajustarDesconto();
   $('f-link').value = p ? (p.linkExterno || '') : '';
   $('f-descricao').value = p ? (p.descricao || '') : '';
   $('f-licenca').value = p ? (p.licenca || '') : LICENCA_PAGO;
@@ -374,6 +434,8 @@ $('form').addEventListener('submit', async e => {
     const produto = {
       id, nome, tipo,
       preco: $('f-preco').value.trim(),
+      precoPromo: tipo === 'pago' && descontoAtual() === 'preco' ? $('f-preco-promo').value.trim() : '',
+      descontoPct: tipo === 'pago' && descontoAtual() === 'pct' ? $('f-desconto-pct').value.trim() : '',
       linkExterno: $('f-link').value.trim(),
       descricao: $('f-descricao').value.trim(),
       licenca: $('f-licenca').value.trim(),

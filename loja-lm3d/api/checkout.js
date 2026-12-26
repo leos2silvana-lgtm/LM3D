@@ -3,7 +3,7 @@
 import crypto from 'node:crypto';
 import {
   lerCatalogo, SITE_URL, mpToken, mpFetch, montarExternalReference,
-  registrarPedido, lerCorpo, json,
+  registrarPedido, lerCorpo, json, precoVenda,
 } from './_lib.js';
 import { sessaoDaRequisicao, emailValido, normalizarEmail } from './_auth.js';
 import { emailDownloadAtivo } from './_email.js';
@@ -19,7 +19,7 @@ export default async function handler(req, res) {
   const catalogo = await lerCatalogo();
   const vendaveis = new Map(
     catalogo.produtos
-      .filter(p => p.ativo && p.tipo === 'pago' && p.arquivo && Number(p.preco) >= 1)
+      .filter(p => p.ativo && p.tipo === 'pago' && p.arquivo && precoVenda(p) > 0)
       .map(p => [p.id, p]),
   );
   // arquivo digital: 1 cópia por produto
@@ -31,7 +31,7 @@ export default async function handler(req, res) {
   const hoje = new Date().toISOString().slice(0, 10).replace(/-/g, '');
   const pedido = `LM3D-${hoje}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
   const externalReference = montarExternalReference(pedido, itens);
-  const total = itens.reduce((s, p) => s + Number(p.preco), 0);
+  const total = itens.reduce((s, p) => s + precoVenda(p), 0);
   // E-mail de entrega: o que o cliente digitou no carrinho (ou o da conta
   // logada). É pra ele que vai o link de download e é ele que amarra o
   // pedido em "Meus pedidos" — o payer.email do Pix de convidado pode vir
@@ -59,7 +59,7 @@ export default async function handler(req, res) {
     body: JSON.stringify({
       items: itens.map(p => ({
         id: p.id, title: p.nomeCheckout || p.nome, quantity: 1,
-        currency_id: 'BRL', unit_price: Number(p.preco),
+        currency_id: 'BRL', unit_price: precoVenda(p),
       })),
       external_reference: externalReference,
       ...(emailEntrega ? { payer: { email: emailEntrega } } : {}),
