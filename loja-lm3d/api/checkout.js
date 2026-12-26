@@ -64,6 +64,11 @@ export default async function handler(req, res) {
       external_reference: externalReference,
       ...(emailEntrega ? { payer: { email: emailEntrega } } : {}),
       statement_descriptor: 'LM3D',
+      // Retorno automático: aprovado volta sozinho pra obrigado.html
+      // (o MP leva até ~40s pra redirecionar e mostra botão "voltar ao
+      // site"). No Pix, isso só funciona se o cliente mantiver a página
+      // do checkout aberta enquanto paga no app do banco — se fechar,
+      // quem cobre é o e-mail automático de download.
       back_urls: {
         success: `${SITE_URL}/obrigado.html`,
         failure: `${SITE_URL}/falha.html`,

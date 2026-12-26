@@ -37,10 +37,12 @@
           'o arquivo digital não pode ser repassado.</p>' + suporte('Quando imprimir, manda foto da peça pra gente repostar! 🖨️'));
         return;
       }
-      if (r.ok && (dados.status === 'pending' || dados.status === 'in_process')) {
+      if (r.ok && (dados.status === 'pending' || dados.status === 'in_process' ||
+                   (dados.status === 'approved' && !dados.downloads.length))) {
         mostrar('<h2>Pagamento em análise ⏳</h2>' +
           '<p>Pedido <b>' + dados.pedido + '</b>. Assim que o Mercado Pago confirmar, ' +
-          'o download aparece aqui automaticamente — deixa a página aberta.</p>' + suporte());
+          'o download aparece aqui automaticamente — deixa a página aberta, ' +
+          'não precisa atualizar. O link também vai pro seu e-mail.</p>' + suporte());
       } else if (r.ok) {
         mostrar('<h2>Pagamento não aprovado 😕</h2>' +
           '<p>Pedido <b>' + dados.pedido + '</b> (' + dados.status + '). ' +
@@ -53,8 +55,12 @@
     } catch (e) {
       mostrar('<h2>Conferindo seu pagamento… 🔎</h2><p>Só um instante.</p>' + suporte());
     }
-    if (tentativas < 36) setTimeout(conferir, 5000); // até ~3 min
-    else mostrar('<h2>Ainda conferindo… ⏳</h2><p>Atualiza a página daqui a pouco.</p>' + suporte());
+    // Pix pode demorar alguns minutos pra confirmar: confere a cada 5s
+    // por ~10 min, sem o cliente precisar atualizar a página.
+    if (tentativas < 120) setTimeout(conferir, 5000);
+    else mostrar('<h2>Ainda conferindo… ⏳</h2><p>Seu pagamento pode levar mais um ' +
+      'pouquinho pra confirmar. O link de download também chega no seu e-mail ' +
+      'assim que aprovar — ou atualiza esta página daqui a pouco.</p>' + suporte());
   }
   mostrar('<h2>Conferindo seu pagamento… 🔎</h2><p>Só um instante.</p>');
   conferir();
