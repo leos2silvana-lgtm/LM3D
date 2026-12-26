@@ -90,6 +90,36 @@ export async function lerCorpo(req) {
   return corpo;
 }
 
+// Produtos lançados depois do catálogo já existir no Blob: entram na
+// leitura enquanto ainda não estiverem gravados lá (sem precisar da senha
+// do painel). Na próxima gravação do painel eles são persistidos junto e
+// viram produtos normais (editáveis, ocultáveis, excluíveis). Se o Leonardo
+// excluir um deles no painel, ele vai pra `arquivados` e NÃO volta.
+const PRODUTOS_NOVOS = [
+  {
+    id: 'goku-maneiro', nome: 'Goku Maneiro', tipo: 'gratis', preco: 0,
+    descricao: '20 cm, 100% multipart, NO AMS: imprime as partes coloridas separadas e monta, sem precisar de AMS. Grátis no MakerWorld — deixa like e boost! 💚',
+    foto: '/api/foto?padrao=goku-maneiro', fotoAlt: 'Goku Maneiro impresso em 3D',
+    licenca: LICENCA_GRATIS,
+    linkExterno: 'https://makerworld.com/pt/models/3916857-goku-maneiro#profileId-4550803',
+    arquivo: '', arquivoNome: '', nomeCheckout: '', nomeCarrinho: 'Goku Maneiro',
+    ativo: true, carrossel: true, ordem: 1.5, // logo depois do 1º (Edmundo)
+  },
+];
+
+function comProdutosNovos(catalogo) {
+  const conhecidos = new Set([
+    ...catalogo.produtos.map(p => p.id),
+    ...catalogo.arquivados.map(p => p.id),
+  ]);
+  const novos = PRODUTOS_NOVOS.filter(p => !conhecidos.has(p.id));
+  if (!novos.length) return catalogo;
+  return normalizarCatalogo({
+    ...catalogo,
+    produtos: [...catalogo.produtos, ...structuredClone(novos)],
+  }) || catalogo;
+}
+
 // ---------- catálogo no Blob privado ----------
 const CAMINHO_CATALOGO = 'catalogo/produtos.json';
 
@@ -116,20 +146,20 @@ export async function lerCatalogo() {
     try {
       const fs = await import('node:fs/promises');
       const dados = JSON.parse(await fs.readFile(process.env.LM3D_CATALOGO_ARQUIVO, 'utf8'));
-      return normalizarCatalogo(dados) || structuredClone(CATALOGO_PADRAO);
+      return comProdutosNovos(normalizarCatalogo(dados) || structuredClone(CATALOGO_PADRAO));
     } catch {
-      return structuredClone(CATALOGO_PADRAO);
+      return comProdutosNovos(structuredClone(CATALOGO_PADRAO));
     }
   }
-  if (!blobConfigurado()) return structuredClone(CATALOGO_PADRAO);
+  if (!blobConfigurado()) return comProdutosNovos(structuredClone(CATALOGO_PADRAO));
   try {
     const buf = await lerArquivoFonte(CAMINHO_CATALOGO, { semCache: true });
-    if (!buf) return structuredClone(CATALOGO_PADRAO);
-    return normalizarCatalogo(JSON.parse(buf.toString('utf8')))
-      || structuredClone(CATALOGO_PADRAO);
+    if (!buf) return comProdutosNovos(structuredClone(CATALOGO_PADRAO));
+    return comProdutosNovos(normalizarCatalogo(JSON.parse(buf.toString('utf8')))
+      || structuredClone(CATALOGO_PADRAO));
   } catch (e) {
     console.error('lerCatalogo falhou, usando padrão:', e?.message);
-    return structuredClone(CATALOGO_PADRAO);
+    return comProdutosNovos(structuredClone(CATALOGO_PADRAO));
   }
 }
 
