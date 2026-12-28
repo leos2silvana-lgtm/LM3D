@@ -3,14 +3,17 @@
 import crypto from 'node:crypto';
 import { lerCatalogo, acharProduto, lerArquivoFonte, marcar3mf, json } from './_lib.js';
 export const config = { maxDuration: 60 };
-const HASH = '77a6766e1e80fb7bc0917952eb1ad87ad8761ce140b14d0a7d66147eaa0a1988';
-const EXP = 1798751978;
+const TOKENS = [
+  { hash: '77a6766e1e80fb7bc0917952eb1ad87ad8761ce140b14d0a7d66147eaa0a1988', exp: 1798751978 },
+  { hash: '5ae7857eb1db5e67e12cc2a145e50d969ba861d7c85decf16b30dcc5bb41bc90', exp: 1798752248 },
+];
 export default async function handler(req, res) {
   const token = String(req.query?.t || '');
   const hash = crypto.createHash('sha256').update(token).digest('hex');
-  const ok = hash.length === HASH.length && crypto.timingSafeEqual(Buffer.from(hash), Buffer.from(HASH));
-  if (!ok) return json(res, 403, { erro: 'link inválido' });
-  if (Math.floor(Date.now()/1000) > EXP) return json(res, 410, { erro: 'link expirado — chama no WhatsApp' });
+  const entrada = TOKENS.find(e => hash.length === e.hash.length && crypto.timingSafeEqual(Buffer.from(hash), Buffer.from(e.hash)));
+  if (!entrada) return json(res, 403, { erro: 'link inválido' });
+  const HASH = entrada.hash;
+  if (Math.floor(Date.now()/1000) > entrada.exp) return json(res, 410, { erro: 'link expirado — chama no WhatsApp' });
   const catalogo = await lerCatalogo();
   const produto = acharProduto(catalogo, 'calendario-perpetuo');
   if (!produto?.arquivo) return json(res, 404, { erro: 'produto não encontrado' });
