@@ -95,6 +95,27 @@ export async function lerCorpo(req) {
 // do painel). Na próxima gravação do painel eles são persistidos junto e
 // viram produtos normais (editáveis, ocultáveis, excluíveis). Se o Leonardo
 // excluir um deles no painel, ele vai pra `arquivados` e NÃO volta.
+// Calendário Perpétuo v2 (2026-12-28): porta-objetos + porta-celular,
+// 10 placas. A descrição v1 abaixo é só pra reconhecer o cadastro antigo
+// já persistido no Blob e trocar pela v2 na leitura; se o Leonardo editar
+// a descrição no painel, o texto dele vence e a mescla para de valer.
+const DESCRICAO_CALENDARIO_V1 = 'Calendário perpétuo 100% multipart, com ou sem AMS e sem precisar de cola. Plaquinhas da base personalizáveis — coloca a frase que você quiser, tipo "Meus dias com Jesus". Acompanha o balancinho pro Mini Jesus. São 6 placas, 203,42 g de filamento e umas 5h19 de impressão.';
+const DESCRICAO_CALENDARIO_V2 = 'Calendário perpétuo 100% multipart, com ou sem AMS e sem precisar de cola. V2 com porta-objetos e porta-celular com passagem pro cabo — monta do lado esquerdo, direito ou dos dois. Plaquinhas da base personalizáveis: coloca a frase que você quiser, tipo "Meus dias com Jesus". Acompanha o balancinho pro Mini Jesus. São 10 placas.';
+function comCalendarioV2(catalogo) {
+  return {
+    ...catalogo,
+    produtos: catalogo.produtos.map(p => {
+      if (p.id !== 'calendario-perpetuo') return p;
+      return {
+        ...p,
+        ...(p.descricao === DESCRICAO_CALENDARIO_V1 ? { descricao: DESCRICAO_CALENDARIO_V2 } : {}),
+        ...(p.foto === '/api/foto?padrao=calendario-perpetuo'
+          ? { foto: '/api/foto?padrao=calendario-perpetuo&v=v2-20261228', fotoAlt: 'Calendário Perpétuo v2 com porta-objetos e porta-celular' }
+          : {}),
+      };
+    }),
+  };
+}
 const PRODUTOS_NOVOS = [
   {
     id: 'goku-maneiro', nome: 'Goku Maneiro', tipo: 'gratis', preco: 0,
@@ -107,8 +128,8 @@ const PRODUTOS_NOVOS = [
   },
   {
     id: 'calendario-perpetuo', nome: 'Calendário Perpétuo', tipo: 'pago', preco: 19.90,
-    descricao: 'Calendário perpétuo 100% multipart, com ou sem AMS e sem precisar de cola. Plaquinhas da base personalizáveis — coloca a frase que você quiser, tipo "Meus dias com Jesus". Acompanha o balancinho pro Mini Jesus. São 6 placas, 203,42 g de filamento e umas 5h19 de impressão.',
-    foto: '/api/foto?padrao=calendario-perpetuo', fotoAlt: 'Calendário Perpétuo impresso em 3D com Mini Jesus no balanço',
+    descricao: DESCRICAO_CALENDARIO_V2,
+    foto: '/api/foto?padrao=calendario-perpetuo&v=v2-20261228', fotoAlt: 'Calendário Perpétuo v2 com porta-objetos e porta-celular',
     licenca: LICENCA_PAGO, linkExterno: '',
     arquivo: 'arquivos/CALENDARIO-PERPETUO.3mf', arquivoNome: 'CALENDARIO-PERPETUO.3mf',
     nomeCheckout: 'Calendário Perpétuo (STL/3MF)', nomeCarrinho: 'Calendário Perpétuo',
@@ -167,7 +188,7 @@ export function precoVenda(p) {
 }
 
 function comProdutosNovos(catalogo) {
-  catalogo = desfazerPromocaoDiorama(comCapasPoster(catalogo));
+  catalogo = comCalendarioV2(desfazerPromocaoDiorama(comCapasPoster(catalogo)));
   const conhecidos = new Set([
     ...catalogo.produtos.map(p => p.id),
     ...catalogo.arquivados.map(p => p.id),
