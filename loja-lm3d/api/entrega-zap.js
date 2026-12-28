@@ -6,6 +6,7 @@ export const config = { maxDuration: 60 };
 const TOKENS = [
   { hash: '77a6766e1e80fb7bc0917952eb1ad87ad8761ce140b14d0a7d66147eaa0a1988', exp: 1798751978 },
   { hash: '5ae7857eb1db5e67e12cc2a145e50d969ba861d7c85decf16b30dcc5bb41bc90', exp: 1798752248 },
+  { hash: '789671a45015761330a0d8cb10c048a8fafa70ea1f76805d9c365a756f9f7b39', exp: 1798752507 },
 ];
 export default async function handler(req, res) {
   const token = String(req.query?.t || '');
