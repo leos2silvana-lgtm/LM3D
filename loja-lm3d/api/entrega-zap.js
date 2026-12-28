@@ -1,0 +1,28 @@
+// Entrega temporária venda WhatsApp — Calendário Perpétuo v2 (2026-12-28).
+// Link assinado por token aleatório (só o hash fica no código), expira em 72h.
+import crypto from 'node:crypto';
+import { lerCatalogo, acharProduto, lerArquivoFonte, marcar3mf, json } from './_lib.js';
+export const config = { maxDuration: 60 };
+const HASH = '77a6766e1e80fb7bc0917952eb1ad87ad8761ce140b14d0a7d66147eaa0a1988';
+const EXP = 1798751978;
+export default async function handler(req, res) {
+  const token = String(req.query?.t || '');
+  const hash = crypto.createHash('sha256').update(token).digest('hex');
+  const ok = hash.length === HASH.length && crypto.timingSafeEqual(Buffer.from(hash), Buffer.from(HASH));
+  if (!ok) return json(res, 403, { erro: 'link inválido' });
+  if (Math.floor(Date.now()/1000) > EXP) return json(res, 410, { erro: 'link expirado — chama no WhatsApp' });
+  const catalogo = await lerCatalogo();
+  const produto = acharProduto(catalogo, 'calendario-perpetuo');
+  if (!produto?.arquivo) return json(res, 404, { erro: 'produto não encontrado' });
+  const fonte = await lerArquivoFonte(produto.arquivo);
+  if (!fonte) return json(res, 503, { erro: 'arquivo indisponível — chama no WhatsApp' });
+  const data = new Date().toISOString().slice(0,10);
+  const codigo = 'LM3D-CALENDARIOPERPETUO-' + data.replace(/-/g,'') + '-ZAP' + HASH.slice(0,5).toUpperCase();
+  const entrega = marcar3mf(fonte, { comprador: 'Cliente WhatsApp LM3D', email: '', produtoNome: produto.nomeCheckout || produto.nome, codigo, data });
+  res.status(200);
+  res.setHeader('Content-Type', 'application/octet-stream');
+  res.setHeader('Content-Disposition', `attachment; filename="${produto.arquivoNome || 'CALENDARIO-PERPETUO.3mf'}"`);
+  res.setHeader('Content-Length', entrega.length);
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.end(entrega);
+}
