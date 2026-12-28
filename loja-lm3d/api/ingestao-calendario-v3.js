@@ -26,3 +26,5 @@ export default async function handler(req, res) {
   const shaRelido = relido ? crypto.createHash('sha256').update(relido).digest('hex') : null;
   return json(res, 200, { ok: shaRelido === SHA_ESPERADO, tamanho: buf.length, sha256: shaRelido });
 }
+
+// republicacao forcada 2026-12-28
