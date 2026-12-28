@@ -105,6 +105,15 @@ const PRODUTOS_NOVOS = [
     arquivo: '', arquivoNome: '', nomeCheckout: '', nomeCarrinho: 'Goku Maneiro',
     ativo: true, carrossel: true, ordem: 1.5, // logo depois do 1º (Edmundo)
   },
+  {
+    id: 'calendario-perpetuo', nome: 'Calendário Perpétuo', tipo: 'pago', preco: 19.90,
+    descricao: 'Calendário perpétuo 100% multipart, com ou sem AMS e sem precisar de cola. Plaquinhas da base personalizáveis — coloca a frase que você quiser, tipo "Meus dias com Jesus". Acompanha o balancinho pro Mini Jesus. São 6 placas, 203,42 g de filamento e umas 5h19 de impressão.',
+    foto: '/api/foto?padrao=calendario-perpetuo', fotoAlt: 'Calendário Perpétuo impresso em 3D com Mini Jesus no balanço',
+    licenca: LICENCA_PAGO, linkExterno: '',
+    arquivo: 'arquivos/CALENDARIO-PERPETUO.3mf', arquivoNome: 'CALENDARIO-PERPETUO.3mf',
+    nomeCheckout: 'Calendário Perpétuo (STL/3MF)', nomeCarrinho: 'Calendário Perpétuo',
+    ativo: true, carrossel: true, ordem: 0.5, // lançamento na frente (2026-12-28)
+  },
 ];
 
 // Capas padronizadas em pôster (2026-12-25, pedido do Leonardo): troca só a
