@@ -109,8 +109,8 @@ function comCalendarioV2(catalogo) {
       return {
         ...p,
         ...(p.descricao === DESCRICAO_CALENDARIO_V1 ? { descricao: DESCRICAO_CALENDARIO_V2 } : {}),
-        ...(p.foto === '/api/foto?padrao=calendario-perpetuo'
-          ? { foto: '/api/foto?padrao=calendario-perpetuo&v=v2-20261228', fotoAlt: 'Calendário Perpétuo v2 com porta-objetos e porta-celular' }
+        ...(['/api/foto?padrao=calendario-perpetuo', '/api/foto?padrao=calendario-perpetuo&v=v2-20261228'].includes(p.foto)
+          ? { foto: '/api/foto?padrao=calendario-perpetuo&v=branco-20261229', fotoAlt: 'Calendário Perpétuo v2 com porta-objetos e porta-celular' }
           : {}),
       };
     }),
@@ -129,7 +129,7 @@ const PRODUTOS_NOVOS = [
   {
     id: 'calendario-perpetuo', nome: 'Calendário Perpétuo', tipo: 'pago', preco: 19.90,
     descricao: DESCRICAO_CALENDARIO_V2,
-    foto: '/api/foto?padrao=calendario-perpetuo&v=v2-20261228', fotoAlt: 'Calendário Perpétuo v2 com porta-objetos e porta-celular',
+    foto: '/api/foto?padrao=calendario-perpetuo&v=branco-20261229', fotoAlt: 'Calendário Perpétuo v2 com porta-objetos e porta-celular',
     licenca: LICENCA_PAGO, linkExterno: '',
     arquivo: 'arquivos/CALENDARIO-PERPETUO.3mf', arquivoNome: 'CALENDARIO-PERPETUO.3mf',
     nomeCheckout: 'Calendário Perpétuo (STL/3MF)', nomeCarrinho: 'Calendário Perpétuo',
