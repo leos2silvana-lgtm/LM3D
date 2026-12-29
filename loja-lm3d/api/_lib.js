@@ -101,6 +101,7 @@ export async function lerCorpo(req) {
 // a descrição no painel, o texto dele vence e a mescla para de valer.
 const DESCRICAO_CALENDARIO_V1 = 'Calendário perpétuo 100% multipart, com ou sem AMS e sem precisar de cola. Plaquinhas da base personalizáveis — coloca a frase que você quiser, tipo "Meus dias com Jesus". Acompanha o balancinho pro Mini Jesus. São 6 placas, 203,42 g de filamento e umas 5h19 de impressão.';
 const DESCRICAO_CALENDARIO_SEMANAL = 'Calendário perpétuo semanal 100% multipart, com ou sem AMS e sem precisar de cola. Agora com os dias da semana e banquinho pra sentar quem você quiser — Jesus, Maria ou alguém que você ama. Porta-objetos e porta-celular com passagem pro cabo, monta do lado esquerdo, direito ou dos dois. Plaquinhas da base personalizáveis: coloca a frase que você quiser. São 8 placas.';
+const DESCRICAO_CALENDARIO_V2_CURTA = 'Calendário perpétuo 100% multipart, com ou sem AMS e sem precisar de cola. V2 com porta-objetos e porta-celular com passagem pro cabo — monta do lado esquerdo, direito ou dos dois. Plaquinhas da base personalizáveis: coloca a frase que você quiser, tipo \"Meus dias com Jesus\". Acompanha o balancinho ';
 const DESCRICAO_CALENDARIO_V2 = 'Calendário perpétuo 100% multipart, com ou sem AMS e sem precisar de cola. V2 com porta-objetos e porta-celular com passagem pro cabo — monta do lado esquerdo, direito ou dos dois. Plaquinhas da base personalizáveis: coloca a frase que você quiser, tipo "Meus dias com Jesus". Acompanha o balancinho pro Mini Jesus. São 10 placas.';
 function comCalendarioV2(catalogo) {
   return {
@@ -109,7 +110,7 @@ function comCalendarioV2(catalogo) {
       if (p.id !== 'calendario-perpetuo') return p;
       return {
         ...p,
-        ...([DESCRICAO_CALENDARIO_V1, DESCRICAO_CALENDARIO_V2].includes(p.descricao) ? { descricao: DESCRICAO_CALENDARIO_SEMANAL } : {}),
+        ...([DESCRICAO_CALENDARIO_V1, DESCRICAO_CALENDARIO_V2, DESCRICAO_CALENDARIO_V2_CURTA].includes(p.descricao) ? { descricao: DESCRICAO_CALENDARIO_SEMANAL } : {}),
         ...(['/api/foto?padrao=calendario-perpetuo', '/api/foto?padrao=calendario-perpetuo&v=v2-20261228', '/api/foto?padrao=calendario-perpetuo&v=branco-20261229'].includes(p.foto)
           ? { foto: '/api/foto?padrao=calendario-perpetuo&v=semanal-20261229', fotoAlt: 'Calendário Semanal LM3D com dias da semana e banquinho' }
           : {}),
