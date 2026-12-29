@@ -83,6 +83,20 @@ footer{text-align:center;color:#8fa694;padding:26px 16px;border-top:3px solid tr
 .campo-email input{width:100%;box-sizing:border-box;background:#050807;color:#fff;border:1px solid #3a5a44;border-radius:12px;padding:13px;font-size:1rem}
 .campo-email input:focus{outline:2px solid #2bff62;border-color:transparent}
 .campo-email p{color:#b7c9bb;font-size:.88rem;margin-top:6px;line-height:1.45}
+
+.card{cursor:pointer;transition:transform .18s,border-color .18s,box-shadow .18s}
+.card:hover{transform:translateY(-3px);border-color:#2bff62;box-shadow:0 14px 34px rgba(0,0,0,.45)}
+.card .corpo{padding:12px 14px 14px;gap:4px}
+.card h3{min-height:0;font-size:1rem}
+.card .ver-detalhes{color:#8dffab;font-size:.82rem;font-weight:800;margin-top:2px}
+#detalheOverlay{position:fixed;inset:0;background:rgba(0,0,0,.78);display:none;z-index:30;align-items:center;justify-content:center;padding:16px}
+#detalhe{background:#0b120d;border:1px solid #2c5a3a;border-radius:22px;max-width:880px;width:100%;max-height:92vh;overflow:auto;display:grid;grid-template-columns:1fr 1fr;position:relative}
+#detalhe img{width:100%;height:100%;object-fit:cover;min-height:420px}
+#detalhe .info{padding:26px;display:flex;flex-direction:column;gap:14px}
+#detalhe h3{font-size:1.7rem;line-height:1.15}
+#detalhe .desc{color:#c4d8c9;white-space:pre-line}
+#detalhe .fechar{position:absolute;top:12px;right:12px;z-index:2;width:40px;height:40px;border-radius:50%;border:1px solid #3a5a44;background:rgba(5,15,8,.85);color:#fff;font-size:1.2rem;cursor:pointer}
+@media(max-width:700px){#detalhe{grid-template-columns:1fr}#detalhe img{min-height:0;aspect-ratio:3/4}#detalhe .info{padding:20px}}
 </style>
 </head>
 <body>
@@ -128,6 +142,7 @@ footer{text-align:center;color:#8fa694;padding:26px 16px;border-top:3px solid tr
 <p>Suporte: <a href="https://wa.me/5535998257941" target="_blank" rel="noopener">WhatsApp</a></p>
 </footer>
 
+<div id="detalheOverlay" onclick="if(event.target===this)fecharDetalhe()"><div id="detalhe" role="dialog" aria-modal="true"></div></div>
 <div id="overlay" onclick="fecharCarrinho()"></div>
 <aside id="painel" aria-label="Carrinho">
 <h3>🛒 Seu carrinho</h3>
@@ -149,7 +164,7 @@ const RESERVA=[
  {id:'abel',nome:'Abel Ferreira',tipo:'gratis',preco:0,descricao:'STL grátis no MakerWorld. Deixa seu like e boost! 💚',foto:'/api/foto?padrao=abel',fotoAlt:'Abel Ferreira impresso em 3D',licenca:'**✅ Venda a peça impressa à vontade.**\n🚫 Arquivo não pode ser repassado.',linkExterno:'https://makerworld.com/models/3817712',nomeCarrinho:'Abel Ferreira',disponivel:true},
  {id:'base-abel',nome:'Base do Abel Ferreira — 14 Títulos',tipo:'gratis',preco:0,descricao:'Base do action figure do Abel. Grátis no MakerWorld — deixa like e boost! 💚',foto:'/api/foto?padrao=base-abel',fotoAlt:'Base do Abel Ferreira 14 Títulos impressa em 3D',licenca:'**✅ Venda a peça impressa à vontade.**\n🚫 Arquivo não pode ser repassado.',linkExterno:'https://makerworld.com/pt/models/3876036-base-for-abel-ferreira-action-figure#profileId-4489405',nomeCarrinho:'Base do Abel Ferreira — 14 Títulos',disponivel:true}
 ];
-let PRODUTOS={};
+let PRODUTOS={};let LISTA=[];
 let carrinho=[];
 let emailAtivo=false; // e-mail automático de download (vem de /api/status)
 let emailCarrinho=''; // preservado entre renderizações do carrinho
@@ -180,23 +195,34 @@ const seloPromoHtml=p=>{
  return '<span class="selo-promo">-'+Math.round((1-por/de)*100)+'%</span>';
 };
 
+
 function cardHtml(p){
  const foto=p.foto?'<img class="foto" src="'+esc(p.foto)+'" alt="'+esc(p.fotoAlt||p.nome)+'" loading="lazy">':'';
- const corpo='<div class="corpo">'
-  +'<h3>'+esc(p.nome)+(p.tipo==='gratis'?' <span class="selo">GRÁTIS</span>':'')+'</h3>'
-  +'<p class="desc">'+esc(p.descricao)+'</p>'
-  +'<div>'+promoHtml(p)+'<span class="preco">'+fmt(p.preco)+'</span>'+seloPromoHtml(p)+'</div>'
-  +(p.licenca?'<div class="licenca">'+licencaHtml(p.licenca)+'</div>':'<div class="licenca"></div>');
- if(p.tipo==='gratis'){
-  const textoBotao=(p.linkExterno||'').includes('makerworld')?'Baixar grátis no MakerWorld':'Baixar grátis';
-  return '<a class="card" id="produto-'+esc(p.id)+'" href="'+esc(p.linkExterno)+'" target="_blank" rel="noopener" onclick="metrica(\'makerworld\',\''+esc(p.id)+'\')" style="text-decoration:none;color:#fff">'
-   +foto+corpo+'<span class="btn">'+textoBotao+'</span></div></a>';
- }
- const botao=p.disponivel
-  ?'<button class="btn" onclick="adicionar(\''+esc(p.id)+'\')">Adicionar ao carrinho</button>'
-  :'<button class="btn" disabled>Em breve</button>';
- return '<article class="card" id="produto-'+esc(p.id)+'">'+foto+corpo+botao+'</div></article>';
+ const preco=p.tipo==='gratis'?'<span class="preco">GRÁTIS</span>':promoHtml(p)+'<span class="preco">'+fmt(p.preco)+'</span>'+seloPromoHtml(p);
+ return '<article class="card" id="produto-'+esc(p.id)+'" onclick="abrirDetalhe(\''+esc(p.id)+'\')" tabindex="0" onkeydown="if(event.key===\'Enter\')abrirDetalhe(\''+esc(p.id)+'\')">'
+  +foto+'<div class="corpo"><h3>'+esc(p.nome)+(p.tipo==='gratis'?' <span class="selo">GRÁTIS</span>':'')+'</h3><div>'+preco+'</div><span class="ver-detalhes">Ver detalhes ›</span></div></article>';
 }
+function abrirDetalhe(id){
+ const p=LISTA.find(x=>x.id===id);if(!p)return;
+ metrica('clique_produto',id);
+ let acao='';
+ if(p.tipo==='gratis'){
+  const t=(p.linkExterno||'').includes('makerworld')?'Baixar grátis no MakerWorld':'Baixar grátis';
+  acao='<a class="btn" href="'+esc(p.linkExterno)+'" target="_blank" rel="noopener" onclick="metrica(\'makerworld\',\''+esc(p.id)+'\')">'+t+'</a>';
+ }else if(p.disponivel){
+  acao='<button class="btn" onclick="fecharDetalhe();adicionar(\''+esc(p.id)+'\')">Adicionar ao carrinho</button>'
+   +'<a class="btn-sec" style="text-align:center;text-decoration:none;display:block" target="_blank" rel="noopener" href="https://wa.me/5535998257941?text='+encodeURIComponent('Olá! Quero o arquivo STL do '+p.nome)+'">Comprar pelo WhatsApp</a>';
+ }else acao='<button class="btn" disabled>Em breve</button>';
+ const preco=p.tipo==='gratis'?'<span class="preco">GRÁTIS</span>':promoHtml(p)+'<span class="preco">'+fmt(p.preco)+'</span>'+seloPromoHtml(p);
+ document.getElementById('detalhe').innerHTML='<button class="fechar" onclick="fecharDetalhe()" aria-label="Fechar">✕</button>'
+  +(p.foto?'<img src="'+esc(p.foto)+'" alt="'+esc(p.fotoAlt||p.nome)+'">':'')
+  +'<div class="info"><h3>'+esc(p.nome)+'</h3><div>'+preco+'</div><p class="desc">'+esc(p.descricao)+'</p>'
+  +(p.licenca?'<div class="licenca">'+licencaHtml(p.licenca)+'</div>':'')+acao+'</div>';
+ document.getElementById('detalheOverlay').style.display='flex';
+ document.body.style.overflow='hidden';
+}
+function fecharDetalhe(){document.getElementById('detalheOverlay').style.display='none';document.body.style.overflow='';}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')fecharDetalhe();});
 
 // Carrossel de destaques: alimentado pelo mesmo catálogo dinâmico da grade.
 let carIdx=0,carTimer=null,carTotal=0;
@@ -206,17 +232,10 @@ function slideHtml(p){
   +'<span class="legenda"><span class="nome">'+esc(p.nome)+'</span><br><span class="preco-slide">'+preco+'</span></span>';
  const estilo=' style="--foto:url(\''+esc(p.foto).replace(/'/g,'%27')+'\')"';
  if(p.tipo==='gratis'&&p.linkExterno)
-  return '<a class="slide"'+estilo+' href="'+esc(p.linkExterno)+'" target="_blank" rel="noopener" onclick="metrica(\'makerworld\',\''+esc(p.id)+'\')">'+dentro+'</a>';
+  return '<button type="button" class="slide"'+estilo+' onclick="abrirDetalhe(\''+esc(p.id)+'\')">'+dentro+'</button>';
  return '<button type="button" class="slide"'+estilo+' onclick="irParaProduto(\''+esc(p.id)+'\')">'+dentro+'</button>';
 }
-function irParaProduto(id){
- metrica('clique_produto',id);
- const el=document.getElementById('produto-'+id);
- if(!el)return;
- el.scrollIntoView({behavior:'smooth',block:'center'});
- el.classList.add('destaque-card');
- setTimeout(()=>el.classList.remove('destaque-card'),2200);
-}
+function irParaProduto(id){abrirDetalhe(id);}
 function carIr(i){
  if(!carTotal)return;
  carIdx=(i+carTotal)%carTotal;
@@ -261,7 +280,7 @@ function mostrarProdutos(lista){
  lista=(lista||[]).map((p,i)=>({p,i}))
   .sort((a,b)=>((Number(a.p.ordem)||Infinity)-(Number(b.p.ordem)||Infinity))||(a.i-b.i))
   .map(({p})=>p);
- PRODUTOS={};
+ LISTA=lista;PRODUTOS={};
  lista.forEach(p=>{if(p.tipo==='pago')PRODUTOS[p.id]={nome:p.nomeCarrinho||p.nome,preco:Number(p.preco)};});
  carrinho=carrinho.filter(id=>PRODUTOS[id]);
  document.getElementById('grade').innerHTML=lista.length
