@@ -152,6 +152,7 @@ let PRODUTOS={};
 let carrinho=[];
 let emailAtivo=false; // e-mail automático de download (vem de /api/status)
 let emailCarrinho=''; // preservado entre renderizações do carrinho
+let cupomCodigo='';let cupomInfo=null; // cupom validado no servidor
 const fmt=v=>Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const esc=t=>String(t??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 // licença: texto simples, **trecho** vira negrito, quebra de linha vira <br>
@@ -263,7 +264,7 @@ fetch('/api/produtos',{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error(r.st
  .catch(()=>mostrarProdutos(RESERVA));
 
 function adicionar(id){if(PRODUTOS[id]&&!carrinho.includes(id))carrinho.push(id);render();abrirCarrinho();}
-function remover(i){carrinho.splice(i,1);render();}
+function remover(i){carrinho.splice(i,1);cupomInfo=null;render();}
 function limparCarrinho(){
  if(!carrinho.length)return;
  if(confirm('Remover os '+carrinho.length+' itens do carrinho?')){carrinho=[];render();}
@@ -273,7 +274,14 @@ function render(){
  const box=document.getElementById('itens'),rod=document.getElementById('rodape');
  if(!carrinho.length){box.innerHTML='<p class="vazio">Seu carrinho está vazio.</p>';rod.innerHTML='';return;}
  box.innerHTML=carrinho.map((id,i)=>'<div class="item"><span>'+esc(PRODUTOS[id].nome)+'</span><span>'+fmt(PRODUTOS[id].preco)+' <a href="#" onclick="remover('+i+');return false" aria-label="Remover">✕</a></span></div>').join('');
- const total=carrinho.reduce((s,id)=>s+PRODUTOS[id].preco,0);
+ const subtotal=carrinho.reduce((s,id)=>s+PRODUTOS[id].preco,0);
+ const descontoCupom=cupomInfo?Math.round((cupomInfo.de-cupomInfo.por)*100)/100:0;
+ const total=Math.round((subtotal-descontoCupom)*100)/100;
+ const campoCupom='<div class="campo-email"><label for="cupom">🎟️ Cupom de desconto</label>'
+  +'<div style="display:flex;gap:8px"><input id="cupom" type="text" placeholder="Digite o código" value="'+esc(cupomCodigo)+'" oninput="cupomCodigo=this.value" style="text-transform:uppercase;flex:1">'
+  +'<button class="btn" style="width:auto;padding:0 18px" onclick="aplicarCupom()">Aplicar</button></div>'
+  +(cupomInfo?'<p style="color:#2bff62">✅ Cupom <b>'+esc(cupomInfo.codigo)+'</b> aplicado em '+esc(cupomInfo.produtoNome)+': de '+fmt(cupomInfo.de)+' por '+fmt(cupomInfo.por)+'</p>':'')
+  +'</div>';
  const campoEmail=emailAtivo
   ?'<div class="campo-email"><label for="email-entrega">📧 Seu e-mail pra receber o arquivo</label>'
    +'<input id="email-entrega" type="email" inputmode="email" autocomplete="email" placeholder="nome@gmail.com" value="'+esc(emailCarrinho)+'" oninput="emailCarrinho=this.value">'
@@ -281,12 +289,25 @@ function render(){
   :'<div class="campo-email"><label for="email-entrega">📧 Seu e-mail (opcional)</label>'
    +'<input id="email-entrega" type="email" inputmode="email" autocomplete="email" placeholder="nome@gmail.com" value="'+esc(emailCarrinho)+'" oninput="emailCarrinho=this.value">'
    +'<p>Serve pra localizar sua compra depois em <b>Meus pedidos</b>, usando o mesmo e-mail.</p></div>';
- rod.innerHTML='<div class="total">Total: '+fmt(total)+'</div>'
+ rod.innerHTML=campoCupom
+  +(descontoCupom?'<p style="color:#b7c9bb;margin-top:10px">Subtotal: '+fmt(subtotal)+' · Cupom: -'+fmt(descontoCupom)+'</p>':'')
+  +'<div class="total">Total: '+fmt(total)+'</div>'
   +campoEmail
   +'<button class="btn" id="btn-pagar" onclick="pagarMercadoPago()">Pagar agora — Pix, cartão ou boleto</button>'
   +'<p style="color:#b7c9bb;font-size:.88rem;margin-top:10px;text-align:center">Pagamento seguro pelo Mercado Pago. Download liberado após a confirmação, com o arquivo marcado com sua identificação.'+(emailAtivo?'<br><b>Vai pagar no Pix?</b> Não fecha a página do pagamento: assim que aprovar, você volta sozinho pra loja pra baixar — e o link também chega no seu e-mail.':'<br><b>Vai pagar no Pix?</b> Não fecha a página do pagamento: assim que aprovar, você volta sozinho pra loja pra baixar. Se fechar sem querer, entra em <b>Meus pedidos</b> com o mesmo e-mail da compra.')+'</p>'
   +'<button class="btn-sec" onclick="finalizar()">Prefiro finalizar pelo WhatsApp</button>'
   +'<button class="btn-limpar" onclick="limparCarrinho()">Limpar carrinho</button>';
+}
+async function aplicarCupom(){
+ const campo=document.getElementById('cupom');
+ cupomCodigo=(campo?campo.value:cupomCodigo).trim().toUpperCase();
+ if(!cupomCodigo){alert('Digita o código do cupom.');return;}
+ try{
+  const r=await fetch('/api/checkout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({acao:'validar-cupom',items:carrinho,cupom:cupomCodigo})});
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok||!d.cupom){cupomInfo=null;render();alert(d.erro||'Cupom inválido pra esse carrinho.');return;}
+  cupomInfo=d.cupom;render();
+ }catch(e){alert('Não consegui validar o cupom agora. Tenta de novo.');}
 }
 async function pagarMercadoPago(){
  const campo=document.getElementById('email-entrega');
@@ -306,7 +327,7 @@ async function pagarMercadoPago(){
  const btn=document.getElementById('btn-pagar');
  btn.disabled=true;btn.textContent='Abrindo pagamento seguro…';
  try{
-  const r=await fetch('/api/checkout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items:carrinho,email})});
+  const r=await fetch('/api/checkout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items:carrinho,email,cupom:cupomInfo?cupomInfo.codigo:''})});
   const dados=await r.json();
   if(r.ok&&dados.init_point){location.href=dados.init_point;return;}
   alert(dados.erro||'Não consegui abrir o pagamento agora. Tenta de novo ou finaliza pelo WhatsApp.');

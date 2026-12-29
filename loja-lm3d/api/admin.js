@@ -60,6 +60,28 @@ function montarProduto(entrada, existente) {
     }
   }
 
+  // Cupom próprio do produto (opcional, só pago): código + % ou preço
+  // final, com liga/desliga. Campo ausente preserva o cadastrado.
+  let cupom = null;
+  if (tipo === 'pago') {
+    const bruto = entrada.cupom !== undefined ? entrada.cupom : existente?.cupom;
+    if (bruto && String(bruto.codigo ?? '').trim()) {
+      const codigo = String(bruto.codigo).trim().toUpperCase().replace(/\s+/g, '').slice(0, 30);
+      if (!/^[A-Z0-9_-]{3,30}$/.test(codigo)) {
+        return { erro: 'código do cupom: 3 a 30 letras/números, sem espaço' };
+      }
+      const tipoCupom = bruto.tipo === 'preco' ? 'preco' : 'pct';
+      const valor = Math.round(Number(String(bruto.valor ?? '').replace(',', '.').replace('%', '')) * 100) / 100;
+      if (tipoCupom === 'pct' && !(valor >= 1 && valor <= 90)) {
+        return { erro: 'cupom em % precisa ficar entre 1 e 90' };
+      }
+      if (tipoCupom === 'preco' && !(valor > 0 && valor < preco)) {
+        return { erro: 'preço do cupom precisa ser maior que zero e menor que o preço normal' };
+      }
+      cupom = { codigo, tipo: tipoCupom, valor, ativo: bruto.ativo !== false };
+    }
+  }
+
   let linkExterno = '';
   if (tipo === 'gratis') {
     linkExterno = texto(entrada.linkExterno, 500);
@@ -90,6 +112,7 @@ function montarProduto(entrada, existente) {
       // desconto: só grava os campos quando há promoção ativa
       ...(precoPromo > 0 ? { precoPromo } : {}),
       ...(descontoPct > 0 ? { descontoPct } : {}),
+      ...(cupom ? { cupom } : {}),
       descricao: texto(entrada.descricao, 300),
       foto, fotoAlt: texto(entrada.fotoAlt, 120) || `${nome} impresso em 3D`,
       licenca: texto(entrada.licenca, 600),
@@ -175,6 +198,11 @@ export default async function handler(req, res) {
     }
     const { produto, erro } = montarProduto(entrada, existente);
     if (erro) return json(res, 400, { erro });
+    if (produto.cupom?.codigo) {
+      const conflito = catalogo.produtos.some(p => p.id !== produto.id
+        && p.cupom?.codigo === produto.cupom.codigo);
+      if (conflito) return json(res, 400, { erro: 'esse código de cupom já está em outro produto — cada cupom vale só pra um' });
+    }
 
     // foto nova enviada pelo painel (base64 já reduzida no celular)
     if (corpo.fotoBase64) {
@@ -217,6 +245,7 @@ export default async function handler(req, res) {
       ordem: Math.max(0, ...catalogo.produtos.map(p => p.ordem || 0)) + 1,
     };
     delete copia.arquivoPresente; delete copia.arquivoTamanho;
+    delete copia.cupom; // cupom é de um produto só, cópia não herda
     catalogo.produtos.push(copia);
     await salvarCatalogo(catalogo);
     return json(res, 200, { ok: true, produto: copia });

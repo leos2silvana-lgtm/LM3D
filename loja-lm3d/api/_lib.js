@@ -187,6 +187,28 @@ export function precoVenda(p) {
   return normal;
 }
 
+// Cupom por produto (2026-12-28, pedido do Leonardo): cada produto pago
+// pode ter UM cupom próprio {codigo, tipo:'pct'|'preco', valor, ativo},
+// cadastrado no painel. O código NUNCA vai na visão pública; a validação
+// é server-side e o cupom só desconta o produto dele.
+export function normalizarCodigoCupom(c) {
+  return String(c ?? '').trim().toUpperCase().replace(/\s+/g, '');
+}
+export function precoComCupom(p, codigo) {
+  const base = precoVenda(p);
+  const cupom = p?.cupom;
+  if (p?.tipo !== 'pago' || !cupom?.ativo) return base;
+  if (!codigo || normalizarCodigoCupom(codigo) !== normalizarCodigoCupom(cupom.codigo)) return base;
+  let final = base;
+  if (cupom.tipo === 'pct') {
+    const pct = Number(cupom.valor);
+    if (pct >= 1 && pct <= 90) final = Math.round(base * 100 * (1 - pct / 100)) / 100;
+  } else if (cupom.tipo === 'preco') {
+    final = Math.round(Number(cupom.valor) * 100) / 100;
+  }
+  return final > 0 && final < base ? final : base;
+}
+
 function comProdutosNovos(catalogo) {
   catalogo = comCalendarioV2(desfazerPromocaoDiorama(comCapasPoster(catalogo)));
   const conhecidos = new Set([
@@ -310,9 +332,10 @@ export function iguais(a, b) {
 // external_reference novo: LM3D.<pedido>.<ids>.<totalCentavos>.<assinatura>
 // (o total vai assinado dentro, então editar preço depois não quebra o pedido)
 // Formato antigo (4 partes): total recalculado pelos preços LEGADO.
-export function montarExternalReference(pedido, itens) {
+export function montarExternalReference(pedido, itens, precos = null) {
   const ids = itens.map(p => p.id);
-  const totalCentavos = itens.reduce((s, p) => s + Math.round(precoVenda(p) * 100), 0);
+  const totalCentavos = itens.reduce(
+    (s, p) => s + Math.round((precos?.[p.id] ?? precoVenda(p)) * 100), 0);
   const base = `LM3D.${pedido}.${ids.join('_')}.${totalCentavos}`;
   return `${base}.${assinar(base, 24)}`;
 }

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Loja LM3D painel v20261226-desconto -->
+<!-- Loja LM3D painel v20261228-cupom -->
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
@@ -120,6 +120,16 @@ legend{font-weight:900;padding:0 8px}
     </div>
     <p class="dica" id="desconto-previa" style="margin-top:8px"></p>
     <p class="dica">Na loja aparece o preço normal riscado, o promocional e o selo com a %. O cliente paga o promocional. Pra tirar a promoção, volta aqui e marca “Sem desconto”.</p>
+
+    <label>🎟️ Cupom de desconto deste produto (opcional)</label>
+    <input type="text" id="f-cupom-codigo" placeholder="Código do cupom — ex.: NATAL10" maxlength="30" style="text-transform:uppercase">
+    <div class="radio-linha" style="margin-top:8px">
+     <label><input type="radio" name="f-cupom-tipo" value="pct" checked>Desconto em %</label>
+     <label><input type="radio" name="f-cupom-tipo" value="preco">Preço final com cupom</label>
+    </div>
+    <input type="text" id="f-cupom-valor" inputmode="decimal" placeholder="Ex.: 10 (para 10%) ou 24,90" style="margin-top:8px">
+    <label style="margin-top:8px"><input type="checkbox" id="f-cupom-ativo" checked> Cupom ativo</label>
+    <p class="dica">Vale <b>só pra este produto</b>: o cliente digita o código no carrinho e o desconto entra só nele. Desmarca “Cupom ativo” pra pausar, ou apaga o código pra remover.</p>
     <label for="f-arquivo">Arquivo do modelo (3MF ou STL) <span class="dica" id="arquivo-atual"></span></label>
     <input type="file" id="f-arquivo" accept=".3mf,.stl,.zip">
     <p class="dica">Vai pro armazenamento <b>privado</b> — ninguém baixa sem pagar. Prefere <b>3MF</b>: a marca com o nome do comprador vai dentro do arquivo. STL solto é entregue num ZIP com a licença junto. Deixa vazio pra manter o arquivo atual.</p>
@@ -245,6 +255,7 @@ function desenharLista() {
       + '<div class="info"><div class="nome">' + esc(p.nome)
       + (p.tipo === 'gratis' ? ' <span class="selo">GRÁTIS</span>' : '')
       + (p.tipo === 'pago' && Number(p.precoPromo) > 0 && Number(p.precoPromo) < Number(p.preco) ? ' <span class="selo">🏷️ PROMOÇÃO</span>' : '')
+      + (p.cupom && p.cupom.codigo ? ' <span class="selo">🎟️ ' + esc(p.cupom.codigo) + (p.cupom.ativo ? '' : ' (pausado)') + '</span>' : '')
       + (p.ativo ? '' : ' <span class="selo cinza">FORA DA VITRINE</span>')
       + (p.ativo && noCarrossel(p) ? ' <span class="selo carrossel">🎠 CARROSSEL</span>' : '') + '</div>'
       + '<div class="detalhe">' + detalhe + '</div>'
@@ -376,6 +387,10 @@ function abrirForm(p) {
   $('f-preco-promo').value = p && Number(p.precoPromo) > 0 ? String(p.precoPromo).replace('.', ',') : '';
   $('f-desconto-pct').value = p && Number(p.descontoPct) > 0 ? String(p.descontoPct).replace('.', ',') : '';
   ajustarDesconto();
+  $('f-cupom-codigo').value = p && p.cupom ? (p.cupom.codigo || '') : '';
+  document.querySelector('input[name="f-cupom-tipo"][value="' + (p && p.cupom && p.cupom.tipo === 'preco' ? 'preco' : 'pct') + '"]').checked = true;
+  $('f-cupom-valor').value = p && p.cupom && Number(p.cupom.valor) > 0 ? String(p.cupom.valor).replace('.', ',') : '';
+  $('f-cupom-ativo').checked = !(p && p.cupom && p.cupom.ativo === false);
   $('f-link').value = p ? (p.linkExterno || '') : '';
   $('f-descricao').value = p ? (p.descricao || '') : '';
   $('f-licenca').value = p ? (p.licenca || '') : LICENCA_PAGO;
@@ -437,6 +452,12 @@ $('form').addEventListener('submit', async e => {
       preco: $('f-preco').value.trim(),
       precoPromo: tipo === 'pago' && descontoAtual() === 'preco' ? $('f-preco-promo').value.trim() : '',
       descontoPct: tipo === 'pago' && descontoAtual() === 'pct' ? $('f-desconto-pct').value.trim() : '',
+      cupom: tipo === 'pago' && $('f-cupom-codigo').value.trim() ? {
+        codigo: $('f-cupom-codigo').value.trim().toUpperCase(),
+        tipo: document.querySelector('input[name="f-cupom-tipo"]:checked').value,
+        valor: $('f-cupom-valor').value.trim(),
+        ativo: $('f-cupom-ativo').checked,
+      } : null,
       linkExterno: $('f-link').value.trim(),
       descricao: $('f-descricao').value.trim(),
       licenca: $('f-licenca').value.trim(),
