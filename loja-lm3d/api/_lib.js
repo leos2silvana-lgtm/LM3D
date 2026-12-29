@@ -110,9 +110,9 @@ function comCalendarioV2(catalogo) {
       if (p.id !== 'calendario-perpetuo') return p;
       return {
         ...p,
-        ...([DESCRICAO_CALENDARIO_V1, DESCRICAO_CALENDARIO_V2, DESCRICAO_CALENDARIO_V2_CURTA].includes(p.descricao) ? { descricao: DESCRICAO_CALENDARIO_SEMANAL } : {}),
-        ...(['/api/foto?padrao=calendario-perpetuo', '/api/foto?padrao=calendario-perpetuo&v=v2-20261228', '/api/foto?padrao=calendario-perpetuo&v=branco-20261229'].includes(p.foto)
-          ? { foto: '/api/foto?padrao=calendario-perpetuo&v=semanal-20261229', fotoAlt: 'Calendário Semanal LM3D com dias da semana e banquinho' }
+        ...([DESCRICAO_CALENDARIO_V1, DESCRICAO_CALENDARIO_V2_CURTA, DESCRICAO_CALENDARIO_SEMANAL].includes(p.descricao) ? { descricao: DESCRICAO_CALENDARIO_V2 } : {}),
+        ...(['/api/foto?padrao=calendario-perpetuo', '/api/foto?padrao=calendario-perpetuo&v=v2-20261228', '/api/foto?padrao=calendario-perpetuo&v=semanal-20261229'].includes(p.foto)
+          ? { foto: '/api/foto?padrao=calendario-perpetuo&v=branco-20261229', fotoAlt: 'Calendário Perpétuo LM3D com porta-objetos e porta-celular' }
           : {}),
       };
     }),
@@ -131,11 +131,20 @@ const PRODUTOS_NOVOS = [
   {
     id: 'calendario-perpetuo', nome: 'Calendário Perpétuo', tipo: 'pago', preco: 19.90,
     descricao: DESCRICAO_CALENDARIO_V2,
-    foto: '/api/foto?padrao=calendario-perpetuo&v=semanal-20261229', fotoAlt: 'Calendário Semanal LM3D com dias da semana e banquinho',
+    foto: '/api/foto?padrao=calendario-perpetuo&v=branco-20261229', fotoAlt: 'Calendário Perpétuo LM3D com porta-objetos e porta-celular',
     licenca: LICENCA_PAGO, linkExterno: '',
     arquivo: 'arquivos/CALENDARIO-PERPETUO.3mf', arquivoNome: 'CALENDARIO-PERPETUO.3mf',
     nomeCheckout: 'Calendário Perpétuo (STL/3MF)', nomeCarrinho: 'Calendário Perpétuo',
-    ativo: true, carrossel: true, ordem: 0.5, // lançamento na frente (2026-12-28)
+    ativo: true, carrossel: true, ordem: 0.6, // segundo, depois do Semanal (2026-12-29)
+  },
+  {
+    id: 'calendario-semanal', nome: 'Calendário Semanal LM3D', tipo: 'pago', preco: 19.90,
+    descricao: DESCRICAO_CALENDARIO_SEMANAL,
+    foto: '/api/foto?padrao=calendario-semanal&v=semanal-20261229', fotoAlt: 'Calendário Semanal LM3D com dias da semana e banquinho',
+    licenca: LICENCA_PAGO, linkExterno: '',
+    arquivo: 'arquivos/CALENDARIO-SEMANAL.3mf', arquivoNome: 'CALENDARIO-SEMANAL.3mf',
+    nomeCheckout: 'Calendário Semanal LM3D (STL/3MF)', nomeCarrinho: 'Calendário Semanal LM3D',
+    ativo: true, carrossel: true, ordem: 0.5, // lançamento na frente (2026-12-29); Perpétuo mantido
   },
 ];
 
