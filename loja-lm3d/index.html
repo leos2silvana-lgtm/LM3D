@@ -156,6 +156,15 @@ let cupomCodigo='';let cupomInfo=null; // cupom validado no servidor
 const fmt=v=>Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const esc=t=>String(t??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 // licença: texto simples, **trecho** vira negrito, quebra de linha vira <br>
+// métricas simples do site (só contagem, sem dados pessoais) pro painel
+function metrica(evento,produto){
+ try{
+  const corpo=JSON.stringify({evento,produto:produto||''});
+  if(navigator.sendBeacon)navigator.sendBeacon('/api/status',new Blob([corpo],{type:'application/json'}));
+  else fetch('/api/status',{method:'POST',headers:{'Content-Type':'application/json'},body:corpo,keepalive:true}).catch(()=>{});
+ }catch(e){}
+}
+try{if(!sessionStorage.getItem('lm3d-visita')){sessionStorage.setItem('lm3d-visita','1');metrica('visita');}}catch(e){metrica('visita');}
 const licencaHtml=t=>esc(t).replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/\n/g,'<br>');
 // desconto do painel: precoDe (normal) maior que preco (promocional) vira "de R$ X" riscado + selo -NN%
 const promoHtml=p=>{
@@ -179,7 +188,7 @@ function cardHtml(p){
   +(p.licenca?'<div class="licenca">'+licencaHtml(p.licenca)+'</div>':'<div class="licenca"></div>');
  if(p.tipo==='gratis'){
   const textoBotao=(p.linkExterno||'').includes('makerworld')?'Baixar grátis no MakerWorld':'Baixar grátis';
-  return '<a class="card" id="produto-'+esc(p.id)+'" href="'+esc(p.linkExterno)+'" target="_blank" rel="noopener" style="text-decoration:none;color:#fff">'
+  return '<a class="card" id="produto-'+esc(p.id)+'" href="'+esc(p.linkExterno)+'" target="_blank" rel="noopener" onclick="metrica(\'makerworld\',\''+esc(p.id)+'\')" style="text-decoration:none;color:#fff">'
    +foto+corpo+'<span class="btn">'+textoBotao+'</span></div></a>';
  }
  const botao=p.disponivel
@@ -195,10 +204,11 @@ function slideHtml(p){
  const dentro='<img src="'+esc(p.foto)+'" alt="'+esc(p.fotoAlt||p.nome)+'" loading="lazy">'
   +'<span class="legenda"><span class="nome">'+esc(p.nome)+'</span><br><span class="preco-slide">'+preco+'</span></span>';
  if(p.tipo==='gratis'&&p.linkExterno)
-  return '<a class="slide" href="'+esc(p.linkExterno)+'" target="_blank" rel="noopener">'+dentro+'</a>';
+  return '<a class="slide" href="'+esc(p.linkExterno)+'" target="_blank" rel="noopener" onclick="metrica(\'makerworld\',\''+esc(p.id)+'\')">'+dentro+'</a>';
  return '<button type="button" class="slide" onclick="irParaProduto(\''+esc(p.id)+'\')">'+dentro+'</button>';
 }
 function irParaProduto(id){
+ metrica('clique_produto',id);
  const el=document.getElementById('produto-'+id);
  if(!el)return;
  el.scrollIntoView({behavior:'smooth',block:'center'});
@@ -263,7 +273,7 @@ fetch('/api/produtos',{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error(r.st
  .then(d=>mostrarProdutos(Array.isArray(d.produtos)?d.produtos:RESERVA))
  .catch(()=>mostrarProdutos(RESERVA));
 
-function adicionar(id){if(PRODUTOS[id]&&!carrinho.includes(id))carrinho.push(id);render();abrirCarrinho();}
+function adicionar(id){metrica('adicionar_carrinho',id);if(PRODUTOS[id]&&!carrinho.includes(id))carrinho.push(id);render();abrirCarrinho();}
 function remover(i){carrinho.splice(i,1);cupomInfo=null;render();}
 function limparCarrinho(){
  if(!carrinho.length)return;
@@ -324,6 +334,7 @@ async function pagarMercadoPago(){
   if(campo)campo.focus();
   return;
  }
+ metrica('checkout');
  const btn=document.getElementById('btn-pagar');
  btn.disabled=true;btn.textContent='Abrindo pagamento seguro…';
  try{
@@ -337,6 +348,7 @@ async function pagarMercadoPago(){
  btn.disabled=false;btn.textContent='Pagar agora — Pix, cartão ou boleto';
 }
 function finalizar(){
+ metrica('whatsapp');
  const total=carrinho.reduce((s,id)=>s+PRODUTOS[id].preco,0);
  const linhas=carrinho.map(id=>'• '+PRODUTOS[id].nome+' — '+fmt(PRODUTOS[id].preco)).join('\n');
  const msg='Olá! Quero comprar na Loja LM3D:\n'+linhas+'\nTotal: '+fmt(total);

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Loja LM3D painel v20261228-cupom -->
+<!-- Loja LM3D painel v20261229-balanco -->
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
@@ -55,6 +55,24 @@ legend{font-weight:900;padding:0 8px}
 .interruptor input{width:22px;height:22px;accent-color:#2bff62;flex:none}
 .interruptor .dica{display:block;margin-top:2px}
 .selo.carrossel{background:#123a22;color:#8dffab;border:1px solid #1e5a33}
+.abas{display:flex;gap:8px;margin:16px 0 4px}
+.abas button{flex:1;background:#0b120d;color:#b7c9bb;border:1px solid #1e3a26;border-radius:12px;padding:12px;font-weight:900;cursor:pointer;font-size:1rem}
+.abas button.ativa{background:var(--grad);color:#04140a;border-color:transparent}
+.periodos{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+.periodos button{background:#12241a;color:#fff;border:1px solid #3a5a44;border-radius:999px;padding:8px 14px;font-weight:800;cursor:pointer}
+.periodos button.ativa{background:var(--grad);color:#04140a;border-color:transparent}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.card-num{background:#0b120d;border:1px solid #1e3a26;border-radius:16px;padding:14px}
+.card-num .rotulo{color:#8fa694;font-size:.82rem;font-weight:700}
+.card-num .valor{font-size:1.45rem;font-weight:900;color:#2bff62}
+.tabela{width:100%;border-collapse:collapse;margin:8px 0 4px;font-size:.92rem}
+.tabela th{text-align:left;color:#8fa694;font-size:.8rem;padding:6px 4px;border-bottom:1px solid #1e3a26}
+.tabela td{padding:8px 4px;border-bottom:1px solid #12241a;vertical-align:top}
+.tabela .num{text-align:right;white-space:nowrap}
+.grafico{display:flex;align-items:flex-end;gap:4px;height:110px;margin:14px 0 4px}
+.grafico .col{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0}
+.grafico .barra{width:100%;background:var(--grad);border-radius:4px 4px 0 0;min-height:2px}
+.grafico .dia{font-size:.62rem;color:#8fa694}
 </style>
 </head>
 <body>
@@ -80,6 +98,20 @@ legend{font-weight:900;padding:0 8px}
   <button id="btn-sair">Sair</button>
  </div>
 
+ <div class="abas">
+  <button id="aba-modelos" class="ativa" type="button">🛍️ Modelos</button>
+  <button id="aba-balanco" type="button">📊 Balanço</button>
+ </div>
+
+ <div id="secao-balanco" class="oculto">
+  <h2>📊 Balanço da loja</h2>
+  <p class="sub" id="balanco-info">Carregando vendas e métricas…</p>
+  <div class="periodos" id="balanco-periodos"></div>
+  <div id="balanco-conteudo"></div>
+  <button class="btn-sec" id="btn-balanco-atualizar" type="button">🔄 Atualizar balanço</button>
+ </div>
+
+ <div id="secao-modelos">
  <h2>Modelos na loja</h2>
  <div class="contadores" id="contadores"></div>
  <input type="text" id="busca" placeholder="🔎 Buscar modelo pelo nome…" autocomplete="off">
@@ -161,6 +193,7 @@ legend{font-weight:900;padding:0 8px}
    <button class="btn-sec" id="btn-cancelar" type="button">Cancelar</button>
   </fieldset>
  </form>
+ </div>
 </section>
 </main>
 
@@ -502,6 +535,99 @@ $('form').addEventListener('submit', async e => {
   btn.disabled = false;
   btn.textContent = 'Salvar modelo';
 });
+
+
+// ---------- 📊 balanço ----------
+let balancoDados = null;
+let balancoPeriodo = '30d';
+function mostrarAba(qual) {
+  $('aba-modelos').classList.toggle('ativa', qual === 'modelos');
+  $('aba-balanco').classList.toggle('ativa', qual === 'balanco');
+  $('secao-modelos').classList.toggle('oculto', qual !== 'modelos');
+  $('secao-balanco').classList.toggle('oculto', qual !== 'balanco');
+  if (qual === 'balanco' && !balancoDados) carregarBalanco();
+}
+$('aba-modelos').addEventListener('click', () => mostrarAba('modelos'));
+$('aba-balanco').addEventListener('click', () => mostrarAba('balanco'));
+$('btn-balanco-atualizar').addEventListener('click', () => { balancoDados = null; carregarBalanco(); });
+
+async function carregarBalanco() {
+  $('balanco-info').textContent = 'Carregando vendas e métricas…';
+  try {
+    balancoDados = await api('balanco');
+    desenharBalanco();
+  } catch (e) {
+    $('balanco-info').textContent = '❌ ' + e.message;
+  }
+}
+const dataBR = iso => iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
+function desenharBalanco() {
+  const d = balancoDados;
+  if (!d) return;
+  $('balanco-info').textContent = 'Atualizado ' + dataBR(d.geradoEm)
+    + ' • ' + d.aguardando + ' pedido(s) aguardando pagamento'
+    + (d.fonteMercadoPago !== 'ok' ? ' • Mercado Pago: ' + d.fonteMercadoPago : '')
+    + (d.metricasDesde ? ' • visitas contadas desde ' + d.metricasDesde.split('-').reverse().join('/') : ' • contador de visitas começa agora');
+  $('balanco-periodos').innerHTML = Object.entries(d.periodos).map(([chave, p]) =>
+    '<button type="button" data-periodo="' + chave + '" class="' + (chave === balancoPeriodo ? 'ativa' : '') + '">' + esc(p.rotulo) + '</button>').join('');
+  $('balanco-periodos').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+    balancoPeriodo = b.dataset.periodo;
+    desenharBalanco();
+  }));
+  const p = d.periodos[balancoPeriodo];
+  const m = p.metricas;
+  const card = (rotulo, valor) => '<div class="card-num"><div class="rotulo">' + rotulo + '</div><div class="valor">' + valor + '</div></div>';
+  let html = '<div class="cards">'
+    + card('💰 Receita aprovada', fmt(p.receita))
+    + card('🧾 Pedidos pagos', p.pedidos)
+    + card('🎯 Ticket médio', fmt(p.ticketMedio))
+    + card('👀 Visitas ao site', m.visitas)
+    + card('🛒 Adicionaram ao carrinho', m.adicionarCarrinho)
+    + card('💳 Foram pro pagamento', m.checkout)
+    + card('📱 Finalizar pelo WhatsApp', m.whatsapp)
+    + card('📈 Conversão visita→venda', p.conversao === null ? '—' : String(p.conversao).replace('.', ',') + '%')
+    + '</div>';
+
+  const maxReceita = Math.max(1, ...d.serie.map(x => x.receita));
+  html += '<h2>Últimos 14 dias</h2><div class="grafico">' + d.serie.map(x =>
+    '<div class="col" title="' + x.dia.split('-').reverse().join('/') + ': ' + fmt(x.receita) + ' • ' + x.pedidos + ' pedido(s) • ' + x.visitas + ' visita(s)">'
+    + '<div class="barra" style="height:' + Math.max(2, Math.round(x.receita / maxReceita * 84)) + 'px"></div>'
+    + '<div class="dia">' + x.dia.slice(8) + '/' + x.dia.slice(5, 7) + '</div></div>').join('') + '</div>'
+    + '<p class="dica">Cada barra é a receita aprovada do dia. Toca/segura numa barra pra ver pedidos e visitas daquele dia.</p>';
+
+  html += '<h2>Vendas por produto</h2>';
+  html += p.porProduto.length
+    ? '<table class="tabela"><tr><th>Produto</th><th class="num">Vendas</th><th class="num">Receita</th></tr>'
+      + p.porProduto.map(x => '<tr><td>' + esc(x.nome) + '</td><td class="num">' + x.vendas + '</td><td class="num">' + fmt(x.receita) + '</td></tr>').join('') + '</table>'
+    : '<p class="sub">Nenhuma venda aprovada neste período ainda.</p>';
+
+  const metodos = Object.entries(p.porMetodo);
+  if (metodos.length) {
+    html += '<h2>Como pagaram</h2><div class="contadores">'
+      + metodos.map(([nome, n]) => '<span>' + esc(nome) + ': <b>' + n + '</b></span>').join('') + '</div>';
+  }
+
+  html += '<h2>🎟️ Cupons usados</h2>';
+  html += p.cupons.length
+    ? '<table class="tabela"><tr><th>Cupom</th><th>Produto</th><th class="num">Usos</th><th class="num">Desconto dado</th></tr>'
+      + p.cupons.map(c => '<tr><td><b>' + esc(c.codigo) + '</b></td><td>' + esc(c.produtoNome || '') + '</td><td class="num">' + c.usos + '</td><td class="num">' + fmt(c.desconto) + '</td></tr>').join('') + '</table>'
+    : '<p class="sub">Nenhum cupom usado em venda aprovada neste período.</p>';
+
+  html += '<h2>Interesse por produto no site</h2>';
+  html += m.porProduto.length
+    ? '<table class="tabela"><tr><th>Produto</th><th class="num">Cliques</th><th class="num">Carrinho</th><th class="num">Grátis/MakerWorld</th></tr>'
+      + m.porProduto.map(x => '<tr><td>' + esc(x.nome) + '</td><td class="num">' + (x.clique_produto || 0) + '</td><td class="num">' + (x.adicionar_carrinho || 0) + '</td><td class="num">' + (x.makerworld || 0) + '</td></tr>').join('') + '</table>'
+    : '<p class="sub">O contador de cliques acabou de começar — volta daqui a pouco que já aparece movimento. 💚</p>';
+
+  html += '<h2>Pedidos recentes</h2>';
+  html += d.recentes.length
+    ? '<table class="tabela"><tr><th>Quando</th><th>Produto</th><th class="num">Valor</th><th>Status</th></tr>'
+      + d.recentes.map(r => '<tr><td>' + dataBR(r.data) + '<br><span class="dica">' + esc(r.metodo) + (r.cupom ? ' • 🎟️ ' + esc(r.cupom) : '') + '</span></td>'
+        + '<td>' + esc(r.produtos.join(', ')) + (r.email ? '<br><span class="dica">' + esc(r.email) + '</span>' : '') + '</td>'
+        + '<td class="num">' + fmt(r.total) + '</td><td>' + (r.status === 'aprovado' ? '✅ aprovado' : esc(r.status)) + '</td></tr>').join('') + '</table>'
+    : '<p class="sub">Nenhum pedido registrado ainda.</p>';
+  $('balanco-conteudo').innerHTML = html;
+}
 
 // já logado? abre direto
 api('me').then(abrirPainel).catch(() => {

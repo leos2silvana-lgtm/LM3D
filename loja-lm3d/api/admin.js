@@ -6,6 +6,8 @@ import {
   lerCatalogo, salvarCatalogo, produtosOrdenados, blobConfigurado,
   senhaAdminOk, criarSessaoAdmin, sessaoAdminOk, cookieSessaoAdmin,
   gravarArquivoPrivado, lerCorpo, json,
+  lerRegistrosPedidos, lerMetricas, diaSaoPaulo, mpToken, mpFetch,
+  lerExternalReference, acharProduto, precoVenda,
 } from './_lib.js';
 
 const SLUG_OK = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -146,6 +148,199 @@ async function listaParaPainel(catalogo) {
   return produtos;
 }
 
+
+// ---------- 📊 Balanço: vendas + métricas (só admin) ----------
+// Fonte: registros de pedidos no Blob cruzados com os pagamentos
+// aprovados do Mercado Pago (external_reference LM3D.*), pra não perder
+// venda antiga/sem registro. Receita conta só pagamento aprovado.
+const arred = v => Math.round((Number(v) || 0) * 100) / 100;
+function diaDe(iso) {
+  if (!iso) return null;
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? null : diaSaoPaulo(d);
+}
+function somarDias(dia, n) {
+  const d = new Date(dia + 'T12:00:00Z');
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+const ROTULO_METODO = { pix: 'Pix', bolbradesco: 'Boleto', boleto: 'Boleto' };
+function rotuloMetodo(m) {
+  if (!m) return '—';
+  return ROTULO_METODO[String(m).toLowerCase()] || String(m);
+}
+
+async function pagamentosAprovadosMP(catalogo) {
+  if (!mpToken()) return { lista: [], erro: 'sem token do Mercado Pago' };
+  const lista = [];
+  try {
+    for (let offset = 0; offset < 300; offset += 100) {
+      const { status, corpo } = await mpFetch(
+        `/v1/payments/search?status=approved&sort=date_approved&criteria=desc&limit=100&offset=${offset}`);
+      if (status !== 200) return { lista, erro: 'Mercado Pago respondeu ' + status };
+      const resultados = corpo?.results || [];
+      for (const pg of resultados) {
+        const ref = lerExternalReference(pg.external_reference, catalogo);
+        if (!ref) continue; // compra pessoal no MP, não é da loja
+        lista.push({
+          pedido: ref.pedido, produtos: ref.ids, total: arred(pg.transaction_amount),
+          status: 'approved', metodo: pg.payment_method_id || null,
+          aprovadoEm: pg.date_approved || null, pagamento: String(pg.id),
+        });
+      }
+      if (resultados.length < 100) break;
+    }
+    return { lista, erro: null };
+  } catch (e) {
+    return { lista, erro: e?.message || 'falha ao consultar o Mercado Pago' };
+  }
+}
+
+async function montarBalanco() {
+  const catalogo = await lerCatalogo();
+  const nomeDe = id => acharProduto(catalogo, id)?.nome || id;
+  const [registros, mp, metricas] = await Promise.all([
+    lerRegistrosPedidos(1000).catch(() => []),
+    pagamentosAprovadosMP(catalogo),
+    lerMetricas().catch(() => []),
+  ]);
+
+  // mescla por pedido: registro do Blob (cupom/e-mail/criadoEm) + MP (aprovação)
+  const porPedido = new Map();
+  for (const r of registros) {
+    if (!r?.pedido) continue;
+    porPedido.set(r.pedido, { ...r });
+  }
+  for (const pg of mp.lista) {
+    const atual = porPedido.get(pg.pedido) || {};
+    porPedido.set(pg.pedido, {
+      ...atual, ...pg,
+      cupom: atual.cupom || null,
+      email: atual.email || '',
+      criadoEm: atual.criadoEm || null,
+    });
+  }
+  const pedidos = [...porPedido.values()].map(p => ({
+    ...p,
+    total: arred(p.total),
+    dia: diaDe(p.aprovadoEm) || diaDe(p.criadoEm),
+    aprovado: p.status === 'approved',
+  })).filter(p => p.dia);
+  const aprovados = pedidos.filter(p => p.aprovado);
+
+  const hoje = diaSaoPaulo();
+  const periodos = {
+    hoje: { rotulo: 'Hoje', desde: hoje },
+    '7d': { rotulo: 'Últimos 7 dias', desde: somarDias(hoje, -6) },
+    '30d': { rotulo: 'Últimos 30 dias', desde: somarDias(hoje, -29) },
+    total: { rotulo: 'Total', desde: '0000-01-01' },
+  };
+  const noPeriodo = (dia, desde) => dia >= desde && dia <= hoje;
+
+  function resumoVendas(desde) {
+    const lista = aprovados.filter(p => noPeriodo(p.dia, desde));
+    const receita = arred(lista.reduce((s, p) => s + p.total, 0));
+    const porProduto = {};
+    const porMetodo = {};
+    const cupons = {};
+    for (const p of lista) {
+      porMetodo[rotuloMetodo(p.metodo)] = (porMetodo[rotuloMetodo(p.metodo)] || 0) + 1;
+      if (p.cupom?.codigo) {
+        const c = cupons[p.cupom.codigo] || { codigo: p.cupom.codigo, usos: 0, desconto: 0, produtoNome: p.cupom.produtoNome || nomeDe(p.cupom.produto) };
+        c.usos += 1;
+        c.desconto = arred(c.desconto + Math.max(0, (Number(p.cupom.de) || 0) - (Number(p.cupom.por) || 0)));
+        cupons[p.cupom.codigo] = c;
+      }
+      // receita por produto: rateia o total pelos preços (cupom manda no dele)
+      const pesos = p.produtos.map(id => {
+        if (p.cupom?.produto === id && Number(p.cupom.por) > 0) return Number(p.cupom.por);
+        const prod = acharProduto(catalogo, id);
+        return prod ? precoVenda(prod) : 0;
+      });
+      const somaPesos = pesos.reduce((s, v) => s + v, 0);
+      p.produtos.forEach((id, i) => {
+        const item = porProduto[id] || { id, nome: nomeDe(id), vendas: 0, receita: 0 };
+        item.vendas += 1;
+        item.receita = arred(item.receita + (somaPesos > 0 ? p.total * pesos[i] / somaPesos : p.total / p.produtos.length));
+        porProduto[id] = item;
+      });
+    }
+    return {
+      receita, pedidos: lista.length,
+      ticketMedio: lista.length ? arred(receita / lista.length) : 0,
+      porProduto: Object.values(porProduto).sort((a, b) => b.receita - a.receita),
+      porMetodo,
+      cupons: Object.values(cupons).sort((a, b) => b.usos - a.usos),
+    };
+  }
+  function resumoMetricas(desde) {
+    const dias = metricas.filter(d => noPeriodo(d.dia, desde));
+    const eventos = {};
+    const porProduto = {};
+    for (const d of dias) {
+      for (const [ev, n] of Object.entries(d.eventos || {})) eventos[ev] = (eventos[ev] || 0) + (Number(n) || 0);
+      for (const [id, evs] of Object.entries(d.produtos || {})) {
+        const item = porProduto[id] || { id, nome: nomeDe(id) };
+        for (const [ev, n] of Object.entries(evs || {})) item[ev] = (item[ev] || 0) + (Number(n) || 0);
+        porProduto[id] = item;
+      }
+    }
+    return {
+      visitas: eventos.visita || 0,
+      cliquesProduto: eventos.clique_produto || 0,
+      adicionarCarrinho: eventos.adicionar_carrinho || 0,
+      checkout: eventos.checkout || 0,
+      whatsapp: eventos.whatsapp || 0,
+      makerworld: eventos.makerworld || 0,
+      porProduto: Object.values(porProduto)
+        .sort((a, b) => ((b.adicionar_carrinho || 0) + (b.clique_produto || 0)) - ((a.adicionar_carrinho || 0) + (a.clique_produto || 0))),
+    };
+  }
+
+  const saidaPeriodos = {};
+  for (const [chave, cfg] of Object.entries(periodos)) {
+    const vendas = resumoVendas(cfg.desde);
+    const met = resumoMetricas(cfg.desde);
+    saidaPeriodos[chave] = {
+      rotulo: cfg.rotulo, ...vendas, metricas: met,
+      conversao: met.visitas > 0 ? Math.round((vendas.pedidos / met.visitas) * 1000) / 10 : null,
+    };
+  }
+
+  // série diária dos últimos 14 dias (receita/pedidos/visitas)
+  const serie = [];
+  for (let i = 13; i >= 0; i--) {
+    const dia = somarDias(hoje, -i);
+    const doDia = aprovados.filter(p => p.dia === dia);
+    const met = metricas.find(d => d.dia === dia);
+    serie.push({
+      dia, receita: arred(doDia.reduce((s, p) => s + p.total, 0)),
+      pedidos: doDia.length, visitas: Number(met?.visitas) || 0,
+    });
+  }
+
+  const recentes = [...pedidos]
+    .sort((a, b) => String(b.aprovadoEm || b.criadoEm || '').localeCompare(String(a.aprovadoEm || a.criadoEm || '')))
+    .slice(0, 30)
+    .map(p => ({
+      pedido: p.pedido,
+      produtos: (p.produtos || []).map(nomeDe),
+      total: p.total, metodo: rotuloMetodo(p.metodo),
+      status: p.aprovado ? 'aprovado' : (p.status || 'aguardando'),
+      data: p.aprovadoEm || p.criadoEm || null,
+      cupom: p.cupom?.codigo || null,
+      email: p.email || '',
+    }));
+
+  return {
+    ok: true, geradoEm: new Date().toISOString(), hoje,
+    periodos: saidaPeriodos, serie, recentes,
+    aguardando: pedidos.filter(p => !p.aprovado && p.status !== 'rejected' && p.status !== 'cancelled').length,
+    fonteMercadoPago: mp.erro ? ('indisponível agora (' + mp.erro + ') — mostrando registros da loja') : 'ok',
+    metricasDesde: metricas.length ? metricas[0].dia : null,
+  };
+}
+
 export default async function handler(req, res) {
   const acao = String(req.query?.acao || '');
 
@@ -172,6 +367,15 @@ export default async function handler(req, res) {
   if (!sessaoAdminOk(req)) return json(res, 401, { erro: 'faça login no painel' });
 
   if (acao === 'me') return json(res, 200, { ok: true });
+
+  if (acao === 'balanco' && req.method === 'GET') {
+    try {
+      return json(res, 200, await montarBalanco());
+    } catch (e) {
+      console.error('balanco falhou:', e?.message);
+      return json(res, 500, { erro: 'não consegui montar o balanço agora' });
+    }
+  }
 
   if (acao === 'produtos' && req.method === 'GET') {
     const catalogo = await lerCatalogo();

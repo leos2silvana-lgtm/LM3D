@@ -805,3 +805,64 @@ export function zipComLicenca(nomeArquivo, conteudo, info) {
   fim.writeUInt32LE(offset, 16);
   return Buffer.concat([...partes, centralBuf, fim]);
 }
+
+
+// ---------- métricas do site (sem dados pessoais) ----------
+// Contadores agregados por dia (America/Sao_Paulo) no Blob privado:
+// metricas/dia-AAAA-MM-DD.json {dia, visitas, eventos:{...}, produtos:{id:{...}}}
+// Nada de IP, e-mail ou identificação: só contagem.
+export function diaSaoPaulo(data = new Date()) {
+  const partes = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(data);
+  const v = Object.fromEntries(partes.map(x => [x.type, x.value]));
+  return `${v.year}-${v.month}-${v.day}`;
+}
+export const EVENTOS_METRICA = ['visita', 'clique_produto', 'adicionar_carrinho', 'checkout', 'whatsapp', 'makerworld'];
+export async function registrarMetrica(evento, produtoId = '') {
+  if (!EVENTOS_METRICA.includes(evento) || !blobConfigurado()) return false;
+  const dia = diaSaoPaulo();
+  const caminho = `metricas/dia-${dia}.json`;
+  let atual = { dia, visitas: 0, eventos: {}, produtos: {} };
+  try {
+    const buf = await lerArquivoFonte(caminho, { semCache: true });
+    if (buf) atual = { ...atual, ...JSON.parse(buf.toString('utf8')) };
+  } catch { /* dia novo */ }
+  atual.eventos = atual.eventos || {};
+  atual.produtos = atual.produtos || {};
+  atual.eventos[evento] = (Number(atual.eventos[evento]) || 0) + 1;
+  if (evento === 'visita') atual.visitas = (Number(atual.visitas) || 0) + 1;
+  if (/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(String(produtoId || ''))) {
+    const prod = atual.produtos[produtoId] || {};
+    prod[evento] = (Number(prod[evento]) || 0) + 1;
+    atual.produtos[produtoId] = prod;
+  }
+  atual.atualizadoEm = new Date().toISOString();
+  const { put } = await import('@vercel/blob');
+  await put(caminho, JSON.stringify(atual), {
+    access: 'private', allowOverwrite: true, contentType: 'application/json',
+    cacheControlMaxAge: 60,
+  });
+  return true;
+}
+export async function lerMetricas() {
+  if (process.env.LM3D_METRICAS_ARQUIVO) {
+    try {
+      const fs = await import('node:fs/promises');
+      const dados = JSON.parse(await fs.readFile(process.env.LM3D_METRICAS_ARQUIVO, 'utf8'));
+      return Array.isArray(dados) ? dados : [];
+    } catch { return []; }
+  }
+  if (!blobConfigurado()) return [];
+  const { list, get } = await import('@vercel/blob');
+  const { blobs } = await list({ prefix: 'metricas/dia-', limit: 400 });
+  const dias = [];
+  for (const b of blobs) {
+    try {
+      const r = await get(b.pathname, { access: 'private', useCache: false });
+      if (r?.statusCode === 200 && r.stream) dias.push(JSON.parse(await new Response(r.stream).text()));
+    } catch (e) { console.error('ler métrica falhou:', b.pathname, e?.message); }
+  }
+  return dias.filter(d => /^\d{4}-\d{2}-\d{2}$/.test(String(d?.dia || '')))
+    .sort((a, b) => a.dia.localeCompare(b.dia));
+}
