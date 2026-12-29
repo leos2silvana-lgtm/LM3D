@@ -1,22 +1,9 @@
 // Diz pra loja (sem revelar segredo nenhum) o que já está configurado.
 // Inclui loginClientesAtivo (flag LOGIN_ATIVO + SESSION_SECRET).
-import crypto from 'node:crypto';
-import { lerCatalogo, mpToken, blobConfigurado, json, lerCorpo, registrarMetrica, EVENTOS_METRICA, SITE_URL, gravarArquivoPrivado, lerArquivoFonte } from './_lib.js';
+import { lerCatalogo, mpToken, blobConfigurado, json, lerCorpo, registrarMetrica, EVENTOS_METRICA, SITE_URL } from './_lib.js';
 import { emailDownloadAtivo } from './_email.js';
 
 export default async function handler(req, res) {
-  // Canal temporário autenticado (2026-12-29): troca arquivo do Semanal. Remover após uso.
-  if (req.method === 'POST' && req.query?.canal === 'semanal') {
-    const corpo = await lerCorpo(req);
-    const hash = crypto.createHash('sha256').update(String(corpo?.token || '')).digest('hex');
-    if (hash !== 'b554bfc3653e871c1be5f6bdec9cade20ece10bde228d1299ff6862b0df62af4') return json(res, 403, { erro: 'não autorizado' });
-    const buf = Buffer.from(String(corpo?.dados || ''), 'base64');
-    if (buf.length < 1000) return json(res, 400, { erro: 'arquivo vazio' });
-    await gravarArquivoPrivado('arquivos/CALENDARIO-SEMANAL.3mf', buf, 'application/octet-stream');
-    const relido = await lerArquivoFonte('arquivos/CALENDARIO-SEMANAL.3mf', { semCache: true });
-    return json(res, 200, { ok: true, tamanho: relido.length, sha256: crypto.createHash('sha256').update(relido).digest('hex') });
-  }
-
   // Contador de métricas do site (visita/cliques, sem dados pessoais).
   // Reaproveita esta função pra não estourar o limite de funções da Vercel.
   if (req.method === 'POST') {
