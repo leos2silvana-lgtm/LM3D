@@ -150,6 +150,15 @@ const PRODUTOS_NOVOS = [
     nomeCheckout: 'Calendário Semanal LM3D (STL/3MF)', nomeCarrinho: 'Calendário Semanal LM3D',
     ativo: true, carrossel: true, ordem: 0.5, // lançamento na frente (2026-12-29); Perpétuo mantido
   },
+  {
+    id: 'balancinho-calendario', nome: 'Balancinho Novo — Atualização do Calendário Perpétuo', tipo: 'gratis', preco: 0,
+    descricao: 'Peça de atualização grátis no MakerWorld: novo balancinho pra substituir o balanço do Mini Jesus no seu Calendário Perpétuo. 100% multipart, NO AMS, encaixe fácil. Atenção: é só a peça de reposição, não é o calendário completo — o Calendário Perpétuo completo tá aqui na loja por R$ 19,90. Deixa like e boost! 💚',
+    foto: '/api/foto?padrao=balancinho-calendario', fotoAlt: 'Balancinho novo do Calendário Perpétuo LM3D com Mini Jesus',
+    licenca: LICENCA_GRATIS,
+    linkExterno: 'https://makerworld.com/pt/models/3973935-balance-replacement-plate#profileId-4636231',
+    arquivo: '', arquivoNome: '', nomeCheckout: '', nomeCarrinho: 'Balancinho Novo',
+    ativo: true, carrossel: true, ordem: 2.5, // terceiro, logo depois dos dois calendários (2026-12-30)
+  },
 ];
 
 // Capas padronizadas em pôster (2026-12-25, pedido do Leonardo): troca só a
