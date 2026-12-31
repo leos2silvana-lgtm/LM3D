@@ -85,6 +85,13 @@ legend{font-weight:900;padding:0 8px}
 .grafico-tip{position:absolute;top:0;transform:translateX(-50%);background:#0b120d;border:1px solid #2bff62;border-radius:12px;padding:8px 12px;box-shadow:0 6px 20px rgba(0,0,0,.55);pointer-events:none;white-space:nowrap;z-index:5;text-align:center}
 .grafico-tip .tip-data{font-weight:900;color:#2bff62;font-size:.9rem}
 .grafico-tip .tip-linha{font-size:.82rem;color:#e8f5ea}
+.links-origem{display:grid;gap:8px;margin:10px 0}
+.link-origem{display:flex;align-items:center;gap:8px;background:#0b120d;border:1px solid #1e3a26;border-radius:12px;padding:10px 12px}
+.link-origem .info{flex:1;min-width:0}
+.link-origem .nome{font-weight:900}
+.link-origem .url{color:#8fa694;font-size:.78rem;word-break:break-all}
+.link-origem button{background:#12241a;color:#fff;border:1px solid #3a5a44;border-radius:999px;padding:8px 14px;font-weight:800;cursor:pointer;flex:none}
+.link-origem button:active{background:var(--grad);color:#04140a}
 </style>
 </head>
 <body>
@@ -620,6 +627,28 @@ function desenharBalanco() {
     + '<span class="dia">' + x.dia.slice(8) + '/' + x.dia.slice(5, 7) + '</span></button>').join('') + '</div></div>'
     + '<p class="dica">Cada barra é a receita aprovada do dia. Toca numa barra (ou passa o mouse) pra ver receita, pedidos e visitas daquele dia.</p>';
 
+  // De onde vêm visitas e vendas (rastreamento de canal)
+  const origens = p.origens || [];
+  html += '<h2>🧭 De onde vêm as visitas e vendas</h2>';
+  html += origens.length
+    ? '<table class="tabela"><tr><th>Canal</th><th class="num">Visitas</th><th class="num">Pedidos pagos</th><th class="num">Receita</th><th class="num">Conversão</th></tr>'
+      + origens.map(o => '<tr><td>' + esc(o.nome) + '</td><td class="num">' + o.visitas + '</td><td class="num">' + o.pedidos + '</td><td class="num">' + fmt(o.receita) + '</td><td class="num">' + (o.conversao === null ? '—' : String(o.conversao).replace('.', ',') + '%') + '</td></tr>').join('') + '</table>'
+    : '<p class="sub">O rastreamento de origem acabou de começar — as visitas e vendas daqui pra frente aparecem aqui por canal. 💚</p>';
+  html += '<p class="dica">A contagem por canal começa a partir de agora, sem histórico retroativo: venda antiga aparece como “Sem origem”. A origem fica guardada por 30 dias no navegador da pessoa, então a venda conta pro canal que trouxe ela mesmo se ela voltar depois. Usar os links rastreados abaixo deixa a contagem bem mais precisa — dentro dos apps do Instagram/Facebook o navegador muitas vezes não informa de onde veio, e aí só o link rastreado salva.</p>';
+  const linksOrigem = [
+    ['📸 Instagram — bio', 'https://www.leomaker3d.com.br/?utm_source=instagram&utm_medium=bio'],
+    ['📸 Instagram — story', 'https://www.leomaker3d.com.br/?utm_source=instagram&utm_medium=story'],
+    ['📸 Instagram — reel', 'https://www.leomaker3d.com.br/?utm_source=instagram&utm_medium=reel'],
+    ['👥 Facebook — grupos', 'https://www.leomaker3d.com.br/?utm_source=facebook&utm_medium=grupos'],
+    ['💬 WhatsApp — mensagem', 'https://www.leomaker3d.com.br/?utm_source=whatsapp&utm_medium=mensagem'],
+    ['🧩 MakerWorld — modelo', 'https://www.leomaker3d.com.br/?utm_source=makerworld&utm_medium=modelo'],
+  ];
+  html += '<h2>🔗 Links rastreados pra divulgar</h2>'
+    + '<p class="dica">Usa cada link no seu canal: bio do Instagram, sticker de link do story, legenda/comentário do reel, posts nos grupos, mensagens de WhatsApp e descrição dos modelos no MakerWorld.</p>'
+    + '<div class="links-origem">' + linksOrigem.map(([nome, url]) =>
+      '<div class="link-origem"><div class="info"><div class="nome">' + nome + '</div><div class="url">' + esc(url) + '</div></div>'
+      + '<button type="button" data-copiar="' + esc(url) + '">Copiar</button></div>').join('') + '</div>';
+
   html += '<h2>Vendas por produto</h2>';
   html += p.porProduto.length
     ? '<table class="tabela"><tr><th>Produto</th><th class="num">Vendas</th><th class="num">Receita</th></tr>'
@@ -647,12 +676,26 @@ function desenharBalanco() {
   html += '<h2>Pedidos recentes</h2>';
   html += d.recentes.length
     ? '<table class="tabela"><tr><th>Quando</th><th>Produto</th><th class="num">Valor</th><th>Status</th></tr>'
-      + d.recentes.map(r => '<tr><td>' + dataBR(r.data) + '<br><span class="dica">' + esc(r.metodo) + (r.cupom ? ' • 🎟️ ' + esc(r.cupom) : '') + '</span></td>'
+      + d.recentes.map(r => '<tr><td>' + dataBR(r.data) + '<br><span class="dica">' + esc(r.metodo) + (r.cupom ? ' • 🎟️ ' + esc(r.cupom) : '') + (r.origem ? ' • 🧭 ' + esc(r.origem) : '') + '</span></td>'
         + '<td>' + esc(r.produtos.join(', ')) + (r.email ? '<br><span class="dica">' + esc(r.email) + '</span>' : '') + '</td>'
         + '<td class="num">' + fmt(r.total) + '</td><td>' + (r.status === 'aprovado' ? '✅ aprovado' : esc(r.status)) + '</td></tr>').join('') + '</table>'
     : '<p class="sub">Nenhum pedido registrado ainda.</p>';
   $('balanco-conteudo').innerHTML = html;
   ligarGraficoSerie(d.serie);
+  $('balanco-conteudo').querySelectorAll('[data-copiar]').forEach(b =>
+    b.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(b.dataset.copiar);
+        b.textContent = 'Copiado ✓';
+      } catch (e) {
+        // sem permissão de área de transferência: seleciona pra copiar na mão
+        const sel = window.getSelection(); const faixa = document.createRange();
+        faixa.selectNodeContents(b.parentElement.querySelector('.url'));
+        sel.removeAllRanges(); sel.addRange(faixa);
+        b.textContent = 'Segura pra copiar';
+      }
+      setTimeout(() => { b.textContent = 'Copiar'; }, 2000);
+    }));
 }
 // Indicador do gráfico de 14 dias: toque/clique no celular, mouse no PC.
 function ligarGraficoSerie(serie) {

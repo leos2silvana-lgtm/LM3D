@@ -30,7 +30,7 @@ export default async function handler(req, res) {
     const corpo = await lerCorpo(req);
     const evento = String(corpo?.evento || '');
     if (!EVENTOS_METRICA.includes(evento)) return json(res, 400, { erro: 'evento inválido' });
-    try { await registrarMetrica(evento, String(corpo?.produto || '')); } catch (e) { console.error('métrica falhou:', e?.message); }
+    try { await registrarMetrica(evento, String(corpo?.produto || ''), corpo?.origem || null); } catch (e) { console.error('métrica falhou:', e?.message); }
     return json(res, 200, { ok: true });
   }
   const resposta = {

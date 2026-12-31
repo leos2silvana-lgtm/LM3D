@@ -7,7 +7,7 @@ import {
   senhaAdminOk, criarSessaoAdmin, sessaoAdminOk, cookieSessaoAdmin,
   gravarArquivoPrivado, lerCorpo, json,
   lerRegistrosPedidos, lerMetricas, diaSaoPaulo, mpToken, mpFetch,
-  lerExternalReference, acharProduto, precoVenda,
+  lerExternalReference, acharProduto, precoVenda, rotuloOrigem,
 } from './_lib.js';
 
 const SLUG_OK = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -216,6 +216,7 @@ async function montarBalanco(diaEscolhidoBruto = '') {
     porPedido.set(pg.pedido, {
       ...atual, ...pg,
       cupom: atual.cupom || null,
+      origem: atual.origem || null,
       email: atual.email || '',
       criadoEm: atual.criadoEm || null,
     });
@@ -313,12 +314,39 @@ async function montarBalanco(diaEscolhidoBruto = '') {
     };
   }
 
+  // De onde vêm visitas e vendas: visitas por canal vêm das métricas
+  // diárias (contagem nova, sem histórico); vendas aprovadas pelo canal
+  // gravado no pedido. Pedido antigo sem canal = "sem-origem".
+  function resumoOrigens(desde, ate) {
+    const canais = {};
+    const item = canal => canais[canal] || (canais[canal] = {
+      canal, nome: rotuloOrigem(canal), visitas: 0, pedidos: 0, receita: 0,
+    });
+    for (const d of metricas.filter(d => noPeriodo(d.dia, desde, ate))) {
+      for (const [canal, n] of Object.entries(d.origens || {})) {
+        item(canal).visitas += Number(n) || 0;
+      }
+    }
+    for (const p of aprovados.filter(p => noPeriodo(p.dia, desde, ate))) {
+      const it = item(p.origem?.canal || 'sem-origem');
+      it.pedidos += 1;
+      it.receita = arred(it.receita + p.total);
+    }
+    return Object.values(canais)
+      .map(it => ({
+        ...it,
+        conversao: it.visitas > 0 ? Math.round((it.pedidos / it.visitas) * 1000) / 10 : null,
+      }))
+      .sort((a, b) => (b.receita - a.receita) || (b.visitas - a.visitas));
+  }
+
   const saidaPeriodos = {};
   for (const [chave, cfg] of Object.entries(periodos)) {
     const vendas = resumoVendas(cfg.desde, cfg.ate);
     const met = resumoMetricas(cfg.desde, cfg.ate);
     saidaPeriodos[chave] = {
       rotulo: cfg.rotulo, ...vendas, metricas: met,
+      origens: resumoOrigens(cfg.desde, cfg.ate),
       conversao: met.visitas > 0 ? Math.round((vendas.pedidos / met.visitas) * 1000) / 10 : null,
     };
   }
@@ -345,6 +373,7 @@ async function montarBalanco(diaEscolhidoBruto = '') {
       status: p.aprovado ? 'aprovado' : (p.status || 'aguardando'),
       data: p.aprovadoEm || p.criadoEm || null,
       cupom: p.cupom?.codigo || null,
+      origem: p.origem?.canal ? rotuloOrigem(p.origem.canal) : null,
       email: p.email || '',
     }));
 
@@ -500,4 +529,4 @@ export default async function handler(req, res) {
 }
 
 // usado só nos testes locais
-export const _teste = { montarProduto, SLUG_OK, ARQUIVO_OK };
+export const _teste = { montarProduto, montarBalanco, SLUG_OK, ARQUIVO_OK };

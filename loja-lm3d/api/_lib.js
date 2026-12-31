@@ -949,6 +949,51 @@ export function diaSaoPaulo(data = new Date()) {
 }
 export const EVENTOS_METRICA = ['visita', 'clique_produto', 'adicionar_carrinho', 'checkout', 'whatsapp', 'makerworld'];
 
+// ---------- origem das visitas/vendas (rastreamento de canal) ----------
+// O front manda o canal já resolvido (UTM ou referrer, guardado por 30
+// dias no navegador); aqui só normaliza/valida pra não gravar lixo nem
+// dado pessoal. Canal = "fonte" ou "fonte/meio" (ex.: instagram/bio).
+const ROTULO_ORIGEM = {
+  instagram: 'Instagram', facebook: 'Facebook', whatsapp: 'WhatsApp',
+  makerworld: 'MakerWorld', google: 'Google', youtube: 'YouTube',
+  tiktok: 'TikTok', pinterest: 'Pinterest', direto: 'Direto',
+  'sem-origem': 'Sem origem (antes do rastreamento)',
+};
+const ROTULO_MEIO = {
+  bio: 'bio', story: 'story', reel: 'reel', grupos: 'grupos',
+  mensagem: 'mensagem', modelo: 'modelo', anuncio: 'anúncio',
+};
+function slugOrigem(v, max = 40) {
+  return String(v ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9.-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, max);
+}
+// Aceita string ("instagram/bio") ou objeto {canal, campanha} /
+// {source, medium, campaign}. Devolve {canal, campanha?} ou null.
+export function normalizarOrigem(bruto) {
+  let canal = '', campanha = '';
+  if (typeof bruto === 'string') canal = bruto;
+  else if (bruto && typeof bruto === 'object') {
+    canal = bruto.canal || [bruto.source, bruto.medium].filter(Boolean).join('/');
+    campanha = bruto.campanha || bruto.campaign || '';
+  }
+  const partes = String(canal).split('/').map(p => slugOrigem(p)).filter(Boolean).slice(0, 2);
+  if (!partes.length || partes[0].length < 2) return null;
+  // domínio de referrer vira o nome do site (ex.: l.instagram.com -> instagram)
+  partes[0] = partes[0].replace(/^(?:www|l|m|lm)\./, '').replace(/\.(com|com\.br|net|org|io|me)$/, '');
+  if (partes[0] === 'wa') partes[0] = 'whatsapp';
+  if (partes[0] === 'fb') partes[0] = 'facebook';
+  if (!/^[a-z0-9][a-z0-9.-]*$/.test(partes[0])) return null;
+  const saida = { canal: partes.join('/') };
+  const camp = slugOrigem(campanha, 60);
+  if (camp) saida.campanha = camp;
+  return saida;
+}
+export function rotuloOrigem(canal) {
+  const [fonte, meio] = String(canal || 'sem-origem').split('/');
+  const nome = ROTULO_ORIGEM[fonte] || fonte;
+  return meio ? nome + ' — ' + (ROTULO_MEIO[meio] || meio) : nome;
+}
+
 // Métricas agrupadas em memória: antes, cada evento fazia get+put no Blob
 // (a leitura conta no limite gratuito de operações simples). Agora os
 // eventos viram deltas nesta instância e são gravados em lote (a cada 10
@@ -960,13 +1005,14 @@ export const EVENTOS_METRICA = ['visita', 'clique_produto', 'adicionar_carrinho'
 // (sem impacto em venda/download). O Balanço pode atrasar um pouquinho.
 const METRICA_FLUSH_EVENTOS = 10;
 const METRICA_FLUSH_MS = 20_000;
-const filaMetricas = new Map(); // dia -> { visitas, eventos:{}, produtos:{}, pendentes, ultimoFlush }
+const filaMetricas = new Map(); // dia -> { visitas, eventos:{}, produtos:{}, origens:{}, pendentes, ultimoFlush }
 let cacheMetricas = null; // { dias, expiraEm } — leitura do Balanço
 let flushMetricasEmCurso = Promise.resolve();
 
 function somarDeltaMetrica(alvo, delta) {
   alvo.eventos = alvo.eventos || {};
   alvo.produtos = alvo.produtos || {};
+  alvo.origens = alvo.origens || {};
   alvo.visitas = (Number(alvo.visitas) || 0) + (delta.visitas || 0);
   for (const [evento, qtd] of Object.entries(delta.eventos)) {
     alvo.eventos[evento] = (Number(alvo.eventos[evento]) || 0) + qtd;
@@ -977,6 +1023,9 @@ function somarDeltaMetrica(alvo, delta) {
       prod[evento] = (Number(prod[evento]) || 0) + qtd;
     }
     alvo.produtos[produtoId] = prod;
+  }
+  for (const [canal, qtd] of Object.entries(delta.origens || {})) {
+    alvo.origens[canal] = (Number(alvo.origens[canal]) || 0) + qtd;
   }
   return alvo;
 }
@@ -990,10 +1039,11 @@ async function gravarFilaMetricas(dia) {
     visitas: fila.visitas,
     eventos: { ...fila.eventos },
     produtos: structuredClone(fila.produtos),
+    origens: { ...(fila.origens || {}) },
     pendentes: fila.pendentes,
   };
   const caminho = `metricas/dia-${dia}.json`;
-  let atual = { dia, visitas: 0, eventos: {}, produtos: {} };
+  let atual = { dia, visitas: 0, eventos: {}, produtos: {}, origens: {} };
   try {
     const buf = await lerArquivoFonte(caminho, { semCache: true });
     if (buf) atual = { ...atual, ...JSON.parse(buf.toString('utf8')) };
@@ -1011,20 +1061,27 @@ async function gravarFilaMetricas(dia) {
   for (const [produtoId, eventos] of Object.entries(delta.produtos)) {
     for (const [evento, qtd] of Object.entries(eventos)) fila.produtos[produtoId][evento] -= qtd;
   }
+  fila.origens = fila.origens || {};
+  for (const [canal, qtd] of Object.entries(delta.origens || {})) fila.origens[canal] -= qtd;
   fila.pendentes -= delta.pendentes;
   fila.ultimoFlush = Date.now();
   cacheMetricas = null;
 }
 
-export async function registrarMetrica(evento, produtoId = '') {
+export async function registrarMetrica(evento, produtoId = '', origemBruta = null) {
   if (!EVENTOS_METRICA.includes(evento) || !blobConfigurado()) return false;
   const dia = diaSaoPaulo();
   let fila = filaMetricas.get(dia);
   if (!fila) {
-    fila = { visitas: 0, eventos: {}, produtos: {}, pendentes: 0, ultimoFlush: Date.now() };
+    fila = { visitas: 0, eventos: {}, produtos: {}, origens: {}, pendentes: 0, ultimoFlush: Date.now() };
     filaMetricas.set(dia, fila);
   }
-  const delta = { visitas: evento === 'visita' ? 1 : 0, eventos: { [evento]: 1 }, produtos: {} };
+  const delta = { visitas: evento === 'visita' ? 1 : 0, eventos: { [evento]: 1 }, produtos: {}, origens: {} };
+  // visita por canal: mesmo lote agrupado das métricas, sem custo extra
+  if (evento === 'visita') {
+    const origem = normalizarOrigem(origemBruta);
+    if (origem) delta.origens[origem.canal] = 1;
+  }
   if (/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(String(produtoId || ''))) {
     delta.produtos[produtoId] = { [evento]: 1 };
   }

@@ -218,10 +218,55 @@ function totalCarrinho(){
 const fmt=v=>Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const esc=t=>String(t??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 // licença: texto simples, **trecho** vira negrito, quebra de linha vira <br>
+// Origem da visita (qual canal trouxe a pessoa): UTM do link rastreado
+// ou domínio de quem indicou (referrer). Fica guardada 30 dias no
+// navegador pra atribuir a venda mesmo se voltar depois sem UTM.
+// Regra: link com UTM sempre atualiza (campanha mais recente); referrer
+// só vale na primeira vez (first-touch); visita direta não apaga nada.
+const ORIGEM_VALIDADE=30*24*3600*1000;
+function origemGuardada(){
+ try{
+  const o=JSON.parse(localStorage.getItem('lm3d-origem')||'null');
+  if(o&&o.canal&&Date.now()-(o.em||0)<ORIGEM_VALIDADE)return o;
+ }catch(e){}
+ return null;
+}
+function guardarOrigem(canal,campanha){
+ const o={canal,em:Date.now()};if(campanha)o.campanha=campanha;
+ try{localStorage.setItem('lm3d-origem',JSON.stringify(o));}catch(e){}
+ return o;
+}
+function canalDoReferrer(){
+ try{
+  if(!document.referrer)return '';
+  const host=new URL(document.referrer).hostname.toLowerCase();
+  if(host===location.hostname)return '';
+  if(/(^|\.)instagram\.com$/.test(host))return 'instagram';
+  if(/(^|\.)(facebook\.com|fb\.com)$/.test(host))return 'facebook';
+  if(/(^|\.)makerworld\.com$/.test(host))return 'makerworld';
+  if(/(^|\.)google\./.test(host))return 'google';
+  if(/(^|\.)(whatsapp\.com|wa\.me)$/.test(host))return 'whatsapp';
+  if(/(^|\.)(youtube\.com|youtu\.be)$/.test(host))return 'youtube';
+  if(/(^|\.)tiktok\.com$/.test(host))return 'tiktok';
+  if(/(^|\.)pinterest\./.test(host))return 'pinterest';
+  return host.replace(/^www\./,'');
+ }catch(e){return '';}
+}
+const ORIGEM=(()=>{
+ const q=new URLSearchParams(location.search);
+ const fonte=(q.get('utm_source')||'').trim().toLowerCase();
+ if(fonte){
+  const meio=(q.get('utm_medium')||'').trim().toLowerCase();
+  return guardarOrigem(fonte+(meio?'/'+meio:''),(q.get('utm_campaign')||'').trim().toLowerCase());
+ }
+ const guardada=origemGuardada();
+ if(guardada)return guardada;
+ return guardarOrigem(canalDoReferrer()||'direto','');
+})();
 // métricas simples do site (só contagem, sem dados pessoais) pro painel
 function metrica(evento,produto){
  try{
-  const corpo=JSON.stringify({evento,produto:produto||''});
+  const corpo=JSON.stringify({evento,produto:produto||'',origem:ORIGEM});
   if(navigator.sendBeacon)navigator.sendBeacon('/api/status',new Blob([corpo],{type:'application/json'}));
   else fetch('/api/status',{method:'POST',headers:{'Content-Type':'application/json'},body:corpo,keepalive:true}).catch(()=>{});
  }catch(e){}
@@ -414,7 +459,7 @@ async function pagarMercadoPago(){
  const btn=document.getElementById('btn-pagar');
  btn.disabled=true;btn.textContent='Abrindo pagamento seguro…';
  try{
-  const r=await fetch('/api/checkout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items:carrinho,email,cupom:cupomInfo?cupomInfo.codigo:''})});
+  const r=await fetch('/api/checkout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items:carrinho,email,cupom:cupomInfo?cupomInfo.codigo:'',origem:ORIGEM})});
   const dados=await r.json();
   if(r.ok&&dados.init_point){location.href=dados.init_point;return;}
   alert(dados.erro||'Não consegui abrir o pagamento agora. Tenta de novo ou finaliza pelo WhatsApp.');

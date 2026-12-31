@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import {
   lerCatalogo, SITE_URL, mpToken, mpFetch, montarExternalReference,
   registrarPedido, lerCorpo, json, precoVenda, normalizarCodigoCupom,
-  precosDoCarrinho,
+  precosDoCarrinho, normalizarOrigem,
 } from './_lib.js';
 import { adicionarPendente, talvezProcessarRecuperacoes } from './_recuperacao.js';
 import { sessaoDaRequisicao, emailValido, normalizarEmail } from './_auth.js';
@@ -72,6 +72,10 @@ export default async function handler(req, res) {
     });
   }
 
+  // Canal de onde o cliente veio (UTM/referrer guardado no navegador).
+  // Vai no registro do pedido e nos metadados do MP — a referência
+  // assinada LM3D.* não muda.
+  const origem = normalizarOrigem(corpo?.origem);
   const { status, corpo: pref } = await mpFetch('/checkout/preferences', {
     method: 'POST',
     headers: { 'X-Idempotency-Key': pedido },
@@ -95,7 +99,10 @@ export default async function handler(req, res) {
       },
       auto_return: 'approved',
       notification_url: `${SITE_URL}/api/webhook?source_news=webhooks`,
-      metadata: { pedido, produtos: itens.map(p => p.id).join(',') },
+      metadata: {
+        pedido, produtos: itens.map(p => p.id).join(','),
+        ...(origem ? { origem: origem.canal } : {}),
+      },
     }),
   });
 
@@ -109,6 +116,7 @@ export default async function handler(req, res) {
     pedido, produtos: itens.map(p => p.id), total, status: 'aguardando_pagamento',
     ...(cupomAplicado ? { cupom: cupomAplicado } : {}),
     ...(comboAplicado ? { combo: comboAplicado } : {}),
+    ...(origem ? { origem } : {}),
     preferencia: pref.id, criadoEm,
     ...(emailEntrega ? { email: emailEntrega } : {}),
     ...(sessao?.nome ? { nome: sessao.nome } : {}),
