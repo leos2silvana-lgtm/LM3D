@@ -92,6 +92,19 @@ legend{font-weight:900;padding:0 8px}
 .link-origem .url{color:#8fa694;font-size:.78rem;word-break:break-all}
 .link-origem button{background:#12241a;color:#fff;border:1px solid #3a5a44;border-radius:999px;padding:8px 14px;font-weight:800;cursor:pointer;flex:none}
 .link-origem button:active{background:var(--grad);color:#04140a}
+.pedidos-recentes{display:grid;gap:8px;margin:10px 0}
+.pedido-item{background:#0b120d;border:1px solid #1e3a26;border-radius:12px;padding:10px 12px}
+.pedido-item .linha1{display:flex;align-items:flex-start;gap:8px}
+.pedido-item .produto-nome{flex:1;min-width:0;font-weight:800}
+.pedido-item .valor{font-weight:900;color:#2bff62;white-space:nowrap}
+.pedido-item .detalhe{color:#8fa694;font-size:.85rem;margin-top:2px;word-break:break-word}
+.pedido-item .email{color:#b7c9bb}
+.status-selo{display:inline-block;border-radius:999px;padding:1px 9px;font-size:.78rem;font-weight:900;white-space:nowrap;border:1px solid}
+.status-selo.aprovado{color:#2bff62;border-color:#1e5a33;background:#0d2415}
+.status-selo.aguardando{color:#ffd166;border-color:#6a551b;background:#241d08}
+.status-selo.analise{color:#7dd3fc;border-color:#24556a;background:#081a24}
+.status-selo.recusado{color:#ff8a8a;border-color:#6a2b2b;background:#2a1010}
+.status-selo.cancelado{color:#b7c9bb;border-color:#3a5a44;background:#12241a}
 </style>
 </head>
 <body>
@@ -673,12 +686,17 @@ function desenharBalanco() {
       + m.porProduto.map(x => '<tr><td>' + esc(x.nome) + '</td><td class="num">' + (x.clique_produto || 0) + '</td><td class="num">' + (x.adicionar_carrinho || 0) + '</td><td class="num">' + (x.makerworld || 0) + '</td></tr>').join('') + '</table>'
     : '<p class="sub">O contador de cliques acabou de começar — volta daqui a pouco que já aparece movimento. 💚</p>';
 
-  html += '<h2>Pedidos recentes</h2>';
+  html += '<h2>Pedidos recentes</h2>'
+    + '<p class="dica">Todos os status: aprovado, aguardando pagamento, recusado e cancelado — com o e-mail do comprador.</p>';
   html += d.recentes.length
-    ? '<table class="tabela"><tr><th>Quando</th><th>Produto</th><th class="num">Valor</th><th>Status</th></tr>'
-      + d.recentes.map(r => '<tr><td>' + dataBR(r.data) + '<br><span class="dica">' + esc(r.metodo) + (r.cupom ? ' • 🎟️ ' + esc(r.cupom) : '') + (r.origem ? ' • 🧭 ' + esc(r.origem) : '') + '</span></td>'
-        + '<td>' + esc(r.produtos.join(', ')) + (r.email ? '<br><span class="dica">' + esc(r.email) + '</span>' : '') + '</td>'
-        + '<td class="num">' + fmt(r.total) + '</td><td>' + (r.status === 'aprovado' ? '✅ aprovado' : esc(r.status)) + '</td></tr>').join('') + '</table>'
+    ? '<div class="pedidos-recentes">' + d.recentes.map(r =>
+      '<div class="pedido-item"><div class="linha1"><div class="produto-nome">' + esc(r.produtos.join(', ')) + '</div>'
+      + '<div class="valor">' + fmt(r.total) + '</div></div>'
+      + '<div class="detalhe">' + dataBR(r.data) + ' • ' + esc(r.metodo)
+      + (r.cupom ? ' • 🎟️ ' + esc(r.cupom) : '') + (r.origem ? ' • 🧭 ' + esc(r.origem) : '')
+      + ' <span class="status-selo ' + esc(r.statusClasse || 'aguardando') + '">' + esc(r.statusRotulo || r.status) + '</span></div>'
+      + (r.email ? '<div class="detalhe email">✉️ ' + esc(r.email) + '</div>' : '<div class="detalhe">✉️ sem e-mail registrado</div>')
+      + '</div>').join('') + '</div>'
     : '<p class="sub">Nenhum pedido registrado ainda.</p>';
   $('balanco-conteudo').innerHTML = html;
   ligarGraficoSerie(d.serie);

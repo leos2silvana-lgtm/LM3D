@@ -164,11 +164,41 @@ function somarDias(dia, n) {
   d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
 }
-const ROTULO_METODO = { pix: 'Pix', bolbradesco: 'Boleto', boleto: 'Boleto' };
+const ROTULO_METODO = {
+  pix: 'Pix', bolbradesco: 'Boleto', boleto: 'Boleto',
+  consumer_credits: 'Mercado Crédito',
+  account_money: 'Saldo Mercado Pago',
+  visa: 'Cartão Visa', master: 'Cartão Mastercard', elo: 'Cartão Elo',
+  amex: 'Cartão Amex', hipercard: 'Cartão Hipercard',
+  debvisa: 'Cartão de débito Visa', debmaster: 'Cartão de débito Mastercard',
+  debelo: 'Cartão de débito Elo',
+};
 function rotuloMetodo(m) {
   if (!m) return '—';
   return ROTULO_METODO[String(m).toLowerCase()] || String(m);
 }
+// Status do pedido/pagamento com nome amigável pro painel.
+const ROTULO_STATUS = {
+  approved: ['✅ Aprovado', 'aprovado'],
+  aprovado: ['✅ Aprovado', 'aprovado'],
+  aguardando_pagamento: ['⏳ Aguardando pagamento', 'aguardando'],
+  aguardando: ['⏳ Aguardando pagamento', 'aguardando'],
+  pending: ['⏳ Aguardando pagamento', 'aguardando'],
+  in_process: ['🔄 Em análise', 'analise'],
+  in_mediation: ['🔄 Em mediação', 'analise'],
+  authorized: ['🔐 Autorizado', 'analise'],
+  rejected: ['❌ Recusado', 'recusado'],
+  cancelled: ['🚫 Cancelado', 'cancelado'],
+  refunded: ['↩️ Reembolsado', 'cancelado'],
+  charged_back: ['⚠️ Contestação (chargeback)', 'recusado'],
+};
+function rotuloStatus(status) {
+  const [rotulo, classe] = ROTULO_STATUS[String(status || '').toLowerCase()]
+    || [String(status || '—'), 'aguardando'];
+  return { rotulo, classe };
+}
+const emailOk = v => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(v || '').trim().toLowerCase())
+  ? String(v).trim().toLowerCase() : '';
 
 async function pagamentosAprovadosMP(catalogo) {
   if (!mpToken()) return { lista: [], erro: 'sem token do Mercado Pago' };
@@ -186,6 +216,7 @@ async function pagamentosAprovadosMP(catalogo) {
           pedido: ref.pedido, produtos: ref.ids, total: arred(pg.transaction_amount),
           status: 'approved', metodo: pg.payment_method_id || null,
           aprovadoEm: pg.date_approved || null, pagamento: String(pg.id),
+          email: emailOk(pg.payer?.email),
         });
       }
       if (resultados.length < 100) break;
@@ -217,7 +248,8 @@ async function montarBalanco(diaEscolhidoBruto = '') {
       ...atual, ...pg,
       cupom: atual.cupom || null,
       origem: atual.origem || null,
-      email: atual.email || '',
+      // e-mail do registro da loja manda; sem ele, usa o do Mercado Pago
+      email: emailOk(atual.email) || pg.email || '',
       criadoEm: atual.criadoEm || null,
     });
   }
@@ -363,19 +395,33 @@ async function montarBalanco(diaEscolhidoBruto = '') {
     });
   }
 
-  const recentes = [...pedidos]
-    .sort((a, b) => String(b.aprovadoEm || b.criadoEm || '').localeCompare(String(a.aprovadoEm || a.criadoEm || '')))
-    .slice(0, 30)
-    .map(p => ({
-      pedido: p.pedido,
-      produtos: (p.produtos || []).map(nomeDe),
-      total: p.total, metodo: rotuloMetodo(p.metodo),
-      status: p.aprovado ? 'aprovado' : (p.status || 'aguardando'),
-      data: p.aprovadoEm || p.criadoEm || null,
-      cupom: p.cupom?.codigo || null,
-      origem: p.origem?.canal ? rotuloOrigem(p.origem.canal) : null,
-      email: p.email || '',
-    }));
+  // Pedidos recentes: TODOS os status. A lista antiga cortava nos 30
+  // mais recentes e, num dia de muitas vendas aprovadas, as falhas e
+  // os aguardando sumiam da tela. Agora entram os 40 mais recentes
+  // MAIS os 25 não aprovados mais recentes (sem duplicar), pra falha
+  // nenhuma ficar escondida atrás das vendas.
+  const quandoPedido = p => String(p.atualizadoEm || p.aprovadoEm || p.criadoEm || '');
+  const ordenados = [...pedidos].sort((a, b) => quandoPedido(b).localeCompare(quandoPedido(a)));
+  const escolhidos = new Map();
+  for (const p of ordenados.slice(0, 40)) escolhidos.set(p.pedido, p);
+  for (const p of ordenados.filter(p => !p.aprovado).slice(0, 25)) escolhidos.set(p.pedido, p);
+  const recentes = [...escolhidos.values()]
+    .sort((a, b) => quandoPedido(b).localeCompare(quandoPedido(a)))
+    .map(p => {
+      const status = p.aprovado ? 'approved' : (p.status || 'aguardando_pagamento');
+      const { rotulo, classe } = rotuloStatus(status);
+      return {
+        pedido: p.pedido,
+        produtos: (p.produtos || []).map(nomeDe),
+        total: p.total, metodo: rotuloMetodo(p.metodo),
+        status, statusRotulo: rotulo, statusClasse: classe,
+        data: p.aprovado ? (p.aprovadoEm || p.criadoEm || null)
+          : (p.atualizadoEm || p.criadoEm || p.aprovadoEm || null),
+        cupom: p.cupom?.codigo || null,
+        origem: p.origem?.canal ? rotuloOrigem(p.origem.canal) : null,
+        email: emailOk(p.email),
+      };
+    });
 
   return {
     ok: true, geradoEm: new Date().toISOString(), hoje, diaEscolhido,
