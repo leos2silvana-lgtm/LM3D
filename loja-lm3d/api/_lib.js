@@ -79,9 +79,9 @@ export function mpToken() {
 export function blobConfigurado() {
   return Boolean(process.env.BLOB_STORE_ID || process.env.BLOB_READ_WRITE_TOKEN);
 }
-export function json(res, status, obj) {
+export function json(res, status, obj, cacheControl = 'no-store') {
   res.status(status).setHeader('Content-Type', 'application/json; charset=utf-8');
-  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Cache-Control', cacheControl);
   res.end(JSON.stringify(obj));
 }
 export async function lerCorpo(req) {
@@ -267,7 +267,26 @@ function normalizarCatalogo(dados) {
   };
 }
 
-export async function lerCatalogo() {
+// Cache em memória do catálogo SÓ para leitura pública (vitrine):
+// cada visita lia o Blob (operação simples, limite gratuito de 10 mil).
+// Leituras críticas (admin, checkout, download, webhook, pedido) chamam
+// sem opção e continuam frescas. Mudança no painel pode levar até 60s
+// para aparecer na vitrine; salvarCatalogo invalida o cache local.
+const CACHE_CATALOGO_MS = 60_000;
+let cacheCatalogo = null; // { catalogo, expiraEm }
+
+export async function lerCatalogo(opcoes = {}) {
+  if (opcoes.usarCache && cacheCatalogo && Date.now() < cacheCatalogo.expiraEm) {
+    return structuredClone(cacheCatalogo.catalogo);
+  }
+  const catalogo = await lerCatalogoFresco();
+  if (opcoes.usarCache) {
+    cacheCatalogo = { catalogo: structuredClone(catalogo), expiraEm: Date.now() + CACHE_CATALOGO_MS };
+  }
+  return catalogo;
+}
+
+async function lerCatalogoFresco() {
   // Override só pra teste local (nunca configurado na Vercel).
   if (process.env.LM3D_CATALOGO_ARQUIVO) {
     try {
@@ -291,6 +310,7 @@ export async function lerCatalogo() {
 }
 
 export async function salvarCatalogo(catalogo) {
+  cacheCatalogo = null;
   catalogo.atualizadoEm = new Date().toISOString();
   const texto = JSON.stringify(catalogo, null, 2);
   if (process.env.LM3D_CATALOGO_ARQUIVO) {
@@ -519,9 +539,18 @@ async function lerPedidosArquivoTeste() {
     return Array.isArray(dados) ? dados : [];
   } catch { return []; }
 }
-export async function lerRegistrosPedidos(limite = 200) {
+// Cache curto opcional (só o Balanço do painel usa): listar+ler todos os
+// pedidos a cada abertura gastava 1 operação simples por pedido.
+const cachePedidos = new Map(); // limite -> { registros, expiraEm }
+
+export async function lerRegistrosPedidos(limite = 200, opcoes = {}) {
   if (process.env.LM3D_PEDIDOS_ARQUIVO) return lerPedidosArquivoTeste();
   if (!blobConfigurado()) return [];
+  const cacheMs = Number(opcoes.cacheSegundos || 0) * 1000;
+  if (cacheMs > 0) {
+    const emCache = cachePedidos.get(limite);
+    if (emCache && Date.now() < emCache.expiraEm) return structuredClone(emCache.registros);
+  }
   const { list, get } = await import('@vercel/blob');
   const { blobs } = await list({ prefix: 'pedidos/', limit: limite });
   const registros = [];
@@ -532,6 +561,9 @@ export async function lerRegistrosPedidos(limite = 200) {
         registros.push(JSON.parse(await new Response(r.stream).text()));
       }
     } catch (e) { console.error('ler pedido falhou:', b.pathname, e?.message); }
+  }
+  if (cacheMs > 0) {
+    cachePedidos.set(limite, { registros: structuredClone(registros), expiraEm: Date.now() + cacheMs });
   }
   return registros;
 }
@@ -548,6 +580,7 @@ export async function lerRegistroPedido(pedido) {
   } catch { return null; }
 }
 export async function registrarPedido(pedido, dados) {
+  cachePedidos.clear();
   try {
     if (process.env.LM3D_PEDIDOS_ARQUIVO) {
       const fs = await import('node:fs/promises');
@@ -843,30 +876,95 @@ export function diaSaoPaulo(data = new Date()) {
   return `${v.year}-${v.month}-${v.day}`;
 }
 export const EVENTOS_METRICA = ['visita', 'clique_produto', 'adicionar_carrinho', 'checkout', 'whatsapp', 'makerworld'];
-export async function registrarMetrica(evento, produtoId = '') {
-  if (!EVENTOS_METRICA.includes(evento) || !blobConfigurado()) return false;
-  const dia = diaSaoPaulo();
+
+// Métricas agrupadas em memória: antes, cada evento fazia get+put no Blob
+// (a leitura conta no limite gratuito de operações simples). Agora os
+// eventos viram deltas nesta instância e são gravados em lote (a cada 10
+// eventos ou 20s, no próximo evento). Antes de gravar, relê o arquivo do
+// dia e SOMA os deltas, para não sobrescrever contagens de outra
+// instância com dado velho — a janela de corrida fica igual à de antes
+// (só durante o próprio flush). Se a instância for reciclada antes do
+// flush, perdem-se no máximo os últimos segundos de contagem do Balanço
+// (sem impacto em venda/download). O Balanço pode atrasar um pouquinho.
+const METRICA_FLUSH_EVENTOS = 10;
+const METRICA_FLUSH_MS = 20_000;
+const filaMetricas = new Map(); // dia -> { visitas, eventos:{}, produtos:{}, pendentes, ultimoFlush }
+let cacheMetricas = null; // { dias, expiraEm } — leitura do Balanço
+let flushMetricasEmCurso = Promise.resolve();
+
+function somarDeltaMetrica(alvo, delta) {
+  alvo.eventos = alvo.eventos || {};
+  alvo.produtos = alvo.produtos || {};
+  alvo.visitas = (Number(alvo.visitas) || 0) + (delta.visitas || 0);
+  for (const [evento, qtd] of Object.entries(delta.eventos)) {
+    alvo.eventos[evento] = (Number(alvo.eventos[evento]) || 0) + qtd;
+  }
+  for (const [produtoId, eventos] of Object.entries(delta.produtos)) {
+    const prod = alvo.produtos[produtoId] || {};
+    for (const [evento, qtd] of Object.entries(eventos)) {
+      prod[evento] = (Number(prod[evento]) || 0) + qtd;
+    }
+    alvo.produtos[produtoId] = prod;
+  }
+  return alvo;
+}
+
+async function gravarFilaMetricas(dia) {
+  const fila = filaMetricas.get(dia);
+  if (!fila || fila.pendentes === 0) return;
+  // Snapshot do que será gravado; eventos que chegarem durante o flush
+  // ficam na fila para o próximo lote.
+  const delta = {
+    visitas: fila.visitas,
+    eventos: { ...fila.eventos },
+    produtos: structuredClone(fila.produtos),
+    pendentes: fila.pendentes,
+  };
   const caminho = `metricas/dia-${dia}.json`;
   let atual = { dia, visitas: 0, eventos: {}, produtos: {} };
   try {
     const buf = await lerArquivoFonte(caminho, { semCache: true });
     if (buf) atual = { ...atual, ...JSON.parse(buf.toString('utf8')) };
   } catch { /* dia novo */ }
-  atual.eventos = atual.eventos || {};
-  atual.produtos = atual.produtos || {};
-  atual.eventos[evento] = (Number(atual.eventos[evento]) || 0) + 1;
-  if (evento === 'visita') atual.visitas = (Number(atual.visitas) || 0) + 1;
-  if (/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(String(produtoId || ''))) {
-    const prod = atual.produtos[produtoId] || {};
-    prod[evento] = (Number(prod[evento]) || 0) + 1;
-    atual.produtos[produtoId] = prod;
-  }
+  somarDeltaMetrica(atual, delta);
   atual.atualizadoEm = new Date().toISOString();
   const { put } = await import('@vercel/blob');
   await put(caminho, JSON.stringify(atual), {
     access: 'private', allowOverwrite: true, contentType: 'application/json',
     cacheControlMaxAge: 60,
   });
+  // Desconta só o snapshot gravado, preservando o que chegou no meio.
+  fila.visitas -= delta.visitas;
+  for (const [evento, qtd] of Object.entries(delta.eventos)) fila.eventos[evento] -= qtd;
+  for (const [produtoId, eventos] of Object.entries(delta.produtos)) {
+    for (const [evento, qtd] of Object.entries(eventos)) fila.produtos[produtoId][evento] -= qtd;
+  }
+  fila.pendentes -= delta.pendentes;
+  fila.ultimoFlush = Date.now();
+  cacheMetricas = null;
+}
+
+export async function registrarMetrica(evento, produtoId = '') {
+  if (!EVENTOS_METRICA.includes(evento) || !blobConfigurado()) return false;
+  const dia = diaSaoPaulo();
+  let fila = filaMetricas.get(dia);
+  if (!fila) {
+    fila = { visitas: 0, eventos: {}, produtos: {}, pendentes: 0, ultimoFlush: Date.now() };
+    filaMetricas.set(dia, fila);
+  }
+  const delta = { visitas: evento === 'visita' ? 1 : 0, eventos: { [evento]: 1 }, produtos: {} };
+  if (/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(String(produtoId || ''))) {
+    delta.produtos[produtoId] = { [evento]: 1 };
+  }
+  somarDeltaMetrica(fila, delta);
+  fila.pendentes += 1;
+  if (fila.pendentes >= METRICA_FLUSH_EVENTOS || Date.now() - fila.ultimoFlush >= METRICA_FLUSH_MS) {
+    // Serializa os flushes desta instância; falha mantém a fila para retry.
+    flushMetricasEmCurso = flushMetricasEmCurso
+      .then(() => gravarFilaMetricas(dia))
+      .catch(e => console.error('flush de métricas falhou:', e?.message));
+    await flushMetricasEmCurso;
+  }
   return true;
 }
 export async function lerMetricas() {
@@ -878,6 +976,10 @@ export async function lerMetricas() {
     } catch { return []; }
   }
   if (!blobConfigurado()) return [];
+  // Cache de 60s: só o Balanço lê isto, e cada dia era 1 operação simples.
+  if (cacheMetricas && Date.now() < cacheMetricas.expiraEm) {
+    return structuredClone(cacheMetricas.dias);
+  }
   const { list, get } = await import('@vercel/blob');
   const { blobs } = await list({ prefix: 'metricas/dia-', limit: 400 });
   const dias = [];
@@ -887,6 +989,8 @@ export async function lerMetricas() {
       if (r?.statusCode === 200 && r.stream) dias.push(JSON.parse(await new Response(r.stream).text()));
     } catch (e) { console.error('ler métrica falhou:', b.pathname, e?.message); }
   }
-  return dias.filter(d => /^\d{4}-\d{2}-\d{2}$/.test(String(d?.dia || '')))
+  const ordenados = dias.filter(d => /^\d{4}-\d{2}-\d{2}$/.test(String(d?.dia || '')))
     .sort((a, b) => a.dia.localeCompare(b.dia));
+  cacheMetricas = { dias: structuredClone(ordenados), expiraEm: Date.now() + 60_000 };
+  return ordenados;
 }

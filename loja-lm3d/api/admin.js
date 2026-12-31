@@ -200,7 +200,7 @@ async function montarBalanco() {
   const catalogo = await lerCatalogo();
   const nomeDe = id => acharProduto(catalogo, id)?.nome || id;
   const [registros, mp, metricas] = await Promise.all([
-    lerRegistrosPedidos(1000).catch(() => []),
+    lerRegistrosPedidos(1000, { cacheSegundos: 60 }).catch(() => []),
     pagamentosAprovadosMP(catalogo),
     lerMetricas().catch(() => []),
   ]);
