@@ -131,6 +131,7 @@ export default async function handler(req, res) {
   await talvezProcessarRecuperacoes(catalogo);
   return json(res, 200, {
     pedido, total, init_point: pref.init_point,
+    ...(origem ? { origem } : {}),
     ...(comboAplicado ? { combo: comboAplicado } : {}),
     ...(cupomAplicado ? { cupom: cupomAplicado } : {}),
   });
