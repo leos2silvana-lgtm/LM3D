@@ -73,10 +73,18 @@ legend{font-weight:900;padding:0 8px}
 .tabela th{text-align:left;color:#8fa694;font-size:.8rem;padding:6px 4px;border-bottom:1px solid #1e3a26}
 .tabela td{padding:8px 4px;border-bottom:1px solid #12241a;vertical-align:top}
 .tabela .num{text-align:right;white-space:nowrap}
-.grafico{display:flex;align-items:flex-end;gap:4px;height:110px;margin:14px 0 4px}
-.grafico .col{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0}
-.grafico .barra{width:100%;background:var(--grad);border-radius:4px 4px 0 0;min-height:2px}
+.grafico-wrap{position:relative;margin:14px 0 4px;padding-top:64px}
+.grafico{display:flex;align-items:flex-end;gap:4px;height:110px}
+.grafico .col{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px;min-width:0;height:100%;background:none;border:0;padding:0;font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.grafico .barra{display:block;width:100%;background:var(--grad);border-radius:4px 4px 0 0;min-height:2px;transition:filter .15s,box-shadow .15s}
 .grafico .dia{font-size:.62rem;color:#8fa694}
+.grafico .col:hover .barra,.grafico .col:focus-visible .barra{filter:brightness(1.35)}
+.grafico .col.ativa .barra{filter:brightness(1.5);box-shadow:0 0 0 2px #2bff62,0 0 14px rgba(43,255,98,.55)}
+.grafico .col.ativa .dia{color:#2bff62;font-weight:900}
+.grafico .col:focus-visible{outline:2px solid #2bff62;outline-offset:2px;border-radius:6px}
+.grafico-tip{position:absolute;top:0;transform:translateX(-50%);background:#0b120d;border:1px solid #2bff62;border-radius:12px;padding:8px 12px;box-shadow:0 6px 20px rgba(0,0,0,.55);pointer-events:none;white-space:nowrap;z-index:5;text-align:center}
+.grafico-tip .tip-data{font-weight:900;color:#2bff62;font-size:.9rem}
+.grafico-tip .tip-linha{font-size:.82rem;color:#e8f5ea}
 </style>
 </head>
 <body>
@@ -603,11 +611,14 @@ function desenharBalanco() {
     + '</div>';
 
   const maxReceita = Math.max(1, ...d.serie.map(x => x.receita));
-  html += '<h2>Últimos 14 dias</h2><div class="grafico">' + d.serie.map(x =>
-    '<div class="col" title="' + x.dia.split('-').reverse().join('/') + ': ' + fmt(x.receita) + ' • ' + x.pedidos + ' pedido(s) • ' + x.visitas + ' visita(s)">'
-    + '<div class="barra" style="height:' + Math.max(2, Math.round(x.receita / maxReceita * 84)) + 'px"></div>'
-    + '<div class="dia">' + x.dia.slice(8) + '/' + x.dia.slice(5, 7) + '</div></div>').join('') + '</div>'
-    + '<p class="dica">Cada barra é a receita aprovada do dia. Toca/segura numa barra pra ver pedidos e visitas daquele dia.</p>';
+  html += '<h2>Últimos 14 dias</h2><div class="grafico-wrap">'
+    + '<div class="grafico-tip oculto" id="grafico-tip" role="status"></div>'
+    + '<div class="grafico" id="grafico-serie">' + d.serie.map((x, i) =>
+    '<button type="button" class="col" data-indice="' + i + '" aria-pressed="false" aria-label="'
+    + x.dia.split('-').reverse().join('/') + ': receita ' + fmt(x.receita) + ', ' + x.pedidos + ' pedido(s) pago(s), ' + x.visitas + ' visita(s)">'
+    + '<span class="barra" style="height:' + Math.max(2, Math.round(x.receita / maxReceita * 84)) + 'px"></span>'
+    + '<span class="dia">' + x.dia.slice(8) + '/' + x.dia.slice(5, 7) + '</span></button>').join('') + '</div></div>'
+    + '<p class="dica">Cada barra é a receita aprovada do dia. Toca numa barra (ou passa o mouse) pra ver receita, pedidos e visitas daquele dia.</p>';
 
   html += '<h2>Vendas por produto</h2>';
   html += p.porProduto.length
@@ -641,6 +652,55 @@ function desenharBalanco() {
         + '<td class="num">' + fmt(r.total) + '</td><td>' + (r.status === 'aprovado' ? '✅ aprovado' : esc(r.status)) + '</td></tr>').join('') + '</table>'
     : '<p class="sub">Nenhum pedido registrado ainda.</p>';
   $('balanco-conteudo').innerHTML = html;
+  ligarGraficoSerie(d.serie);
+}
+// Indicador do gráfico de 14 dias: toque/clique no celular, mouse no PC.
+function ligarGraficoSerie(serie) {
+  const grafico = $('grafico-serie');
+  const tip = $('grafico-tip');
+  if (!grafico || !tip) return;
+  const colunas = [...grafico.querySelectorAll('.col')];
+  let ativa = -1;
+  const fechar = () => {
+    ativa = -1;
+    tip.classList.add('oculto');
+    colunas.forEach(c => { c.classList.remove('ativa'); c.setAttribute('aria-pressed', 'false'); });
+  };
+  const mostrar = i => {
+    const x = serie[i];
+    if (!x) return;
+    ativa = i;
+    colunas.forEach((c, j) => {
+      c.classList.toggle('ativa', j === i);
+      c.setAttribute('aria-pressed', j === i ? 'true' : 'false');
+    });
+    tip.innerHTML = '<div class="tip-data">' + x.dia.split('-').reverse().join('/') + '</div>'
+      + '<div class="tip-linha">💰 ' + fmt(x.receita) + ' • 🧾 ' + x.pedidos + ' pedido(s)</div>'
+      + '<div class="tip-linha">👀 ' + x.visitas + ' visita(s)</div>';
+    tip.classList.remove('oculto');
+    // centraliza na barra sem estourar as pontas da tela
+    const wrap = grafico.parentElement;
+    const centro = colunas[i].offsetLeft + colunas[i].offsetWidth / 2;
+    const metade = tip.offsetWidth / 2;
+    tip.style.left = Math.max(metade, Math.min(wrap.clientWidth - metade, centro)) + 'px';
+  };
+  let ultimoToque = false;
+  colunas.forEach((c, i) => {
+    c.addEventListener('pointerdown', e => { ultimoToque = e.pointerType !== 'mouse'; });
+    c.addEventListener('click', () => {
+      // no celular, tocar de novo na mesma barra fecha; no PC o mouse já mostra
+      if (ultimoToque && ativa === i) fechar(); else mostrar(i);
+    });
+    c.addEventListener('mouseenter', () => mostrar(i));
+    c.addEventListener('focus', () => mostrar(i));
+  });
+  grafico.addEventListener('mouseleave', fechar);
+  // tocar fora do gráfico fecha o indicador (sem acumular ouvintes a cada desenho)
+  if (window._graficoCliqueFora) document.removeEventListener('click', window._graficoCliqueFora);
+  window._graficoCliqueFora = e => {
+    if (ativa >= 0 && !grafico.contains(e.target)) fechar();
+  };
+  document.addEventListener('click', window._graficoCliqueFora);
 }
 
 // já logado? abre direto
