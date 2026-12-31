@@ -61,6 +61,10 @@ legend{font-weight:900;padding:0 8px}
 .periodos{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
 .periodos button{background:#12241a;color:#fff;border:1px solid #3a5a44;border-radius:999px;padding:8px 14px;font-weight:800;cursor:pointer}
 .periodos button.ativa{background:var(--grad);color:#04140a;border-color:transparent}
+.periodos label{display:inline-flex;align-items:center;gap:6px;background:#12241a;color:#fff;border:1px solid #3a5a44;border-radius:999px;padding:5px 12px;font-weight:800;cursor:pointer}
+.periodos label.ativa{background:var(--grad);color:#04140a;border-color:transparent}
+.periodos input[type=date]{background:transparent;border:0;color:inherit;font:inherit;font-weight:800;color-scheme:dark;max-width:150px}
+.periodos label.ativa input[type=date]{color-scheme:light}
 .cards{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
 .card-num{background:#0b120d;border:1px solid #1e3a26;border-radius:16px;padding:14px}
 .card-num .rotulo{color:#8fa694;font-size:.82rem;font-weight:700}
@@ -540,6 +544,7 @@ $('form').addEventListener('submit', async e => {
 // ---------- 📊 balanço ----------
 let balancoDados = null;
 let balancoPeriodo = '30d';
+let balancoDia = ''; // dia específico escolhido (AAAA-MM-DD)
 function mostrarAba(qual) {
   $('aba-modelos').classList.toggle('ativa', qual === 'modelos');
   $('aba-balanco').classList.toggle('ativa', qual === 'balanco');
@@ -549,12 +554,12 @@ function mostrarAba(qual) {
 }
 $('aba-modelos').addEventListener('click', () => mostrarAba('modelos'));
 $('aba-balanco').addEventListener('click', () => mostrarAba('balanco'));
-$('btn-balanco-atualizar').addEventListener('click', () => { balancoDados = null; carregarBalanco(); });
+$('btn-balanco-atualizar').addEventListener('click', () => { balancoDados = null; carregarBalanco(balancoPeriodo === 'dia' ? balancoDia : ''); });
 
-async function carregarBalanco() {
+async function carregarBalanco(dia = '') {
   $('balanco-info').textContent = 'Carregando vendas e métricas…';
   try {
-    balancoDados = await api('balanco');
+    balancoDados = await api('balanco' + (dia ? '&dia=' + encodeURIComponent(dia) : ''));
     desenharBalanco();
   } catch (e) {
     $('balanco-info').textContent = '❌ ' + e.message;
@@ -568,12 +573,21 @@ function desenharBalanco() {
     + ' • ' + d.aguardando + ' pedido(s) aguardando pagamento'
     + (d.fonteMercadoPago !== 'ok' ? ' • Mercado Pago: ' + d.fonteMercadoPago : '')
     + (d.metricasDesde ? ' • visitas contadas desde ' + d.metricasDesde.split('-').reverse().join('/') : ' • contador de visitas começa agora');
+  if (!d.periodos[balancoPeriodo]) balancoPeriodo = '30d';
   $('balanco-periodos').innerHTML = Object.entries(d.periodos).map(([chave, p]) =>
-    '<button type="button" data-periodo="' + chave + '" class="' + (chave === balancoPeriodo ? 'ativa' : '') + '">' + esc(p.rotulo) + '</button>').join('');
+    '<button type="button" data-periodo="' + chave + '" class="' + (chave === balancoPeriodo ? 'ativa' : '') + '">' + esc(p.rotulo) + '</button>').join('')
+    + '<label class="' + (balancoPeriodo === 'dia' ? 'ativa' : '') + '">📅 Escolher dia '
+    + '<input type="date" id="balanco-dia" max="' + esc(d.hoje || '') + '" value="' + esc(balancoDia) + '"></label>';
   $('balanco-periodos').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
     balancoPeriodo = b.dataset.periodo;
     desenharBalanco();
   }));
+  $('balanco-dia').addEventListener('change', e => {
+    if (!e.target.value) return;
+    balancoDia = e.target.value;
+    balancoPeriodo = 'dia';
+    carregarBalanco(balancoDia);
+  });
   const p = d.periodos[balancoPeriodo];
   const m = p.metricas;
   const card = (rotulo, valor) => '<div class="card-num"><div class="rotulo">' + rotulo + '</div><div class="valor">' + valor + '</div></div>';

@@ -196,7 +196,7 @@ async function pagamentosAprovadosMP(catalogo) {
   }
 }
 
-async function montarBalanco() {
+async function montarBalanco(diaEscolhidoBruto = '') {
   const catalogo = await lerCatalogo();
   const nomeDe = id => acharProduto(catalogo, id)?.nome || id;
   const [registros, mp, metricas] = await Promise.all([
@@ -229,16 +229,32 @@ async function montarBalanco() {
   const aprovados = pedidos.filter(p => p.aprovado);
 
   const hoje = diaSaoPaulo();
+  const ontem = somarDias(hoje, -1);
+  // Dia específico escolhido no painel (AAAA-MM-DD, fuso de São Paulo).
+  // Só aceita data real, não futura; qualquer outra coisa é ignorada.
+  let diaEscolhido = null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(diaEscolhidoBruto))) {
+    const d = new Date(diaEscolhidoBruto + 'T12:00:00Z');
+    if (!Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === diaEscolhidoBruto
+      && diaEscolhidoBruto <= hoje) diaEscolhido = diaEscolhidoBruto;
+  }
   const periodos = {
-    hoje: { rotulo: 'Hoje', desde: hoje },
-    '7d': { rotulo: 'Últimos 7 dias', desde: somarDias(hoje, -6) },
-    '30d': { rotulo: 'Últimos 30 dias', desde: somarDias(hoje, -29) },
-    total: { rotulo: 'Total', desde: '0000-01-01' },
+    hoje: { rotulo: 'Hoje', desde: hoje, ate: hoje },
+    ontem: { rotulo: 'Ontem', desde: ontem, ate: ontem },
+    ...(diaEscolhido ? {
+      dia: {
+        rotulo: '📅 ' + diaEscolhido.slice(8) + '/' + diaEscolhido.slice(5, 7) + '/' + diaEscolhido.slice(0, 4),
+        desde: diaEscolhido, ate: diaEscolhido,
+      },
+    } : {}),
+    '7d': { rotulo: 'Últimos 7 dias', desde: somarDias(hoje, -6), ate: hoje },
+    '30d': { rotulo: 'Últimos 30 dias', desde: somarDias(hoje, -29), ate: hoje },
+    total: { rotulo: 'Total', desde: '0000-01-01', ate: hoje },
   };
-  const noPeriodo = (dia, desde) => dia >= desde && dia <= hoje;
+  const noPeriodo = (dia, desde, ate = hoje) => dia >= desde && dia <= ate;
 
-  function resumoVendas(desde) {
-    const lista = aprovados.filter(p => noPeriodo(p.dia, desde));
+  function resumoVendas(desde, ate) {
+    const lista = aprovados.filter(p => noPeriodo(p.dia, desde, ate));
     const receita = arred(lista.reduce((s, p) => s + p.total, 0));
     const porProduto = {};
     const porMetodo = {};
@@ -273,8 +289,8 @@ async function montarBalanco() {
       cupons: Object.values(cupons).sort((a, b) => b.usos - a.usos),
     };
   }
-  function resumoMetricas(desde) {
-    const dias = metricas.filter(d => noPeriodo(d.dia, desde));
+  function resumoMetricas(desde, ate) {
+    const dias = metricas.filter(d => noPeriodo(d.dia, desde, ate));
     const eventos = {};
     const porProduto = {};
     for (const d of dias) {
@@ -299,8 +315,8 @@ async function montarBalanco() {
 
   const saidaPeriodos = {};
   for (const [chave, cfg] of Object.entries(periodos)) {
-    const vendas = resumoVendas(cfg.desde);
-    const met = resumoMetricas(cfg.desde);
+    const vendas = resumoVendas(cfg.desde, cfg.ate);
+    const met = resumoMetricas(cfg.desde, cfg.ate);
     saidaPeriodos[chave] = {
       rotulo: cfg.rotulo, ...vendas, metricas: met,
       conversao: met.visitas > 0 ? Math.round((vendas.pedidos / met.visitas) * 1000) / 10 : null,
@@ -333,7 +349,7 @@ async function montarBalanco() {
     }));
 
   return {
-    ok: true, geradoEm: new Date().toISOString(), hoje,
+    ok: true, geradoEm: new Date().toISOString(), hoje, diaEscolhido,
     periodos: saidaPeriodos, serie, recentes,
     aguardando: pedidos.filter(p => !p.aprovado && p.status !== 'rejected' && p.status !== 'cancelled').length,
     fonteMercadoPago: mp.erro ? ('indisponível agora (' + mp.erro + ') — mostrando registros da loja') : 'ok',
@@ -370,7 +386,7 @@ export default async function handler(req, res) {
 
   if (acao === 'balanco' && req.method === 'GET') {
     try {
-      return json(res, 200, await montarBalanco());
+      return json(res, 200, await montarBalanco(String(req.query?.dia || '')));
     } catch (e) {
       console.error('balanco falhou:', e?.message);
       return json(res, 500, { erro: 'não consegui montar o balanço agora' });
