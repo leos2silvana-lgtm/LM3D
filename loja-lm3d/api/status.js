@@ -2,8 +2,24 @@
 // Inclui loginClientesAtivo (flag LOGIN_ATIVO + SESSION_SECRET).
 import { lerCatalogo, mpToken, blobConfigurado, json, lerCorpo, registrarMetrica, EVENTOS_METRICA, SITE_URL } from './_lib.js';
 import { emailDownloadAtivo } from './_email.js';
+import { processarRecuperacoes } from './_recuperacao.js';
 
 export default async function handler(req, res) {
+  // Cron diário da Vercel (vercel.json): rodada de recuperação de
+  // pedidos não pagos. Com CRON_SECRET configurado, exige o Bearer que
+  // a Vercel manda; sem ele, aceita só o user-agent do cron da Vercel
+  // (o disparo é idempotente e só envia pra pendente legítimo).
+  if (req.method === 'GET' && req.query?.cron === 'recuperacao') {
+    const segredo = process.env.CRON_SECRET || '';
+    const autorizado = segredo
+      ? req.headers.authorization === `Bearer ${segredo}`
+      : String(req.headers['user-agent'] || '').includes('vercel-cron');
+    if (!autorizado) return json(res, 401, { erro: 'não autorizado' });
+    const catalogo = await lerCatalogo();
+    const resumo = await processarRecuperacoes(catalogo, { forcar: true })
+      .catch(e => ({ erro: String(e?.message || e).slice(0, 160) }));
+    return json(res, 200, { ok: true, recuperacao: resumo });
+  }
   // Contador de métricas do site (visita/cliques, sem dados pessoais).
   // Reaproveita esta função pra não estourar o limite de funções da Vercel.
   if (req.method === 'POST') {

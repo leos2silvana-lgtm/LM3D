@@ -3,7 +3,9 @@
 import {
   lerCatalogo, acharProduto, mpToken, buscarPagamento, conferirPagamento,
   tokenDownload, registrarPedido, lerRegistroPedido, identificacaoComprador, json,
+  registrarArquivosEntregues,
 } from './_lib.js';
+import { removerPendente } from './_recuperacao.js';
 import { emailValido, normalizarEmail } from './_auth.js';
 import { enviarEmailDownload } from './_email.js';
 
@@ -45,6 +47,10 @@ export default async function handler(req, res) {
       aprovadoEm: pagamento.date_approved || null,
       atualizadoEm: new Date().toISOString(),
     });
+    await removerPendente(pedido);
+    if (registro?.status !== 'approved') {
+      await registrarArquivosEntregues(pedido, ids.length);
+    }
     // Rede de segurança do e-mail automático: se o webhook não disparou
     // (ou falhou), a conferência aqui envia — uma vez só, atrás de flag.
     const envio = await enviarEmailDownload({

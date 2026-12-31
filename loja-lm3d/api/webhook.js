@@ -56,9 +56,17 @@ export default async function handler(req, res) {
   // Aprovou: e-mail automático de download (uma vez só; atrás de flag;
   // falha aqui não muda a resposta pro Mercado Pago).
   if (pagamento.status === 'approved') {
+    await removerPendente(pedido);
+    if (registro?.status !== 'approved') {
+      await registrarArquivosEntregues(pedido, ids.length);
+    }
     await enviarEmailDownload({
       pedido, ids, total, pagamento, catalogo, destino: emailPedido,
     });
+  } else if (['rejected', 'cancelled'].includes(pagamento.status)) {
+    await removerPendente(pedido);
   }
+  // Rodada oportunista de recuperação (com trava interna de 15 min).
+  await talvezProcessarRecuperacoes(catalogo);
   return json(res, 200, { ok: true, pedido, status: pagamento.status });
 }

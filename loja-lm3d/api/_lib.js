@@ -233,6 +233,77 @@ export function precoComCupom(p, codigo) {
   return final > 0 && final < base ? final : base;
 }
 
+// Combo dos dois calendários (2026-12-31, aprovado pelo Leonardo):
+// Perpétuo + Semanal juntos no carrinho por R$ 34,90 (em vez de 39,80).
+// Regra com cupom: NÃO acumula — vale o desconto mais favorável ao
+// cliente (combo ou cupom, o que deixar o total menor). Tudo validado
+// no servidor; o front só exibe. Preço do combo é constante aqui.
+export const COMBO_CALENDARIOS = {
+  ids: ['calendario-perpetuo', 'calendario-semanal'],
+  preco: 34.90,
+};
+const arred2 = v => Math.round(v * 100) / 100;
+
+// Preços finais do carrinho: aplica cupom e/ou combo conforme a regra.
+export function precosDoCarrinho(itens, codigoCupom = '') {
+  const precosCupom = {};
+  let cupomAplicado = null;
+  for (const p of itens) {
+    precosCupom[p.id] = precoComCupom(p, codigoCupom);
+    if (codigoCupom && precosCupom[p.id] < precoVenda(p)) {
+      cupomAplicado = {
+        codigo: normalizarCodigoCupom(codigoCupom), produto: p.id,
+        produtoNome: p.nome, de: precoVenda(p), por: precosCupom[p.id],
+      };
+    }
+  }
+  const totalCupom = arred2(itens.reduce((s, p) => s + precosCupom[p.id], 0));
+  const [idA, idB] = COMBO_CALENDARIOS.ids;
+  const a = itens.find(p => p.id === idA);
+  const b = itens.find(p => p.id === idB);
+  if (a && b) {
+    const somaBase = arred2(precoVenda(a) + precoVenda(b));
+    if (somaBase > COMBO_CALENDARIOS.preco) {
+      // rateia o preço do combo proporcionalmente entre os dois
+      const precoA = arred2(COMBO_CALENDARIOS.preco * precoVenda(a) / somaBase);
+      const precosCombo = {};
+      for (const p of itens) precosCombo[p.id] = precoVenda(p);
+      precosCombo[idA] = precoA;
+      precosCombo[idB] = arred2(COMBO_CALENDARIOS.preco - precoA);
+      const totalCombo = arred2(itens.reduce((s, p) => s + precosCombo[p.id], 0));
+      if (totalCombo < totalCupom) {
+        return {
+          precos: precosCombo, total: totalCombo,
+          cupomAplicado: null, cupomValido: Boolean(cupomAplicado),
+          comboAplicado: {
+            de: somaBase, por: COMBO_CALENDARIOS.preco,
+            desconto: arred2(somaBase - COMBO_CALENDARIOS.preco),
+          },
+        };
+      }
+    }
+  }
+  return {
+    precos: precosCupom, total: totalCupom,
+    cupomAplicado, cupomValido: Boolean(cupomAplicado), comboAplicado: null,
+  };
+}
+
+// Vídeo (reel) de cada produto, exibido no detalhe da vitrine
+// (2026-12-31). Produto novo/sem vídeo: nada aparece. Se o cadastro
+// tiver campo `video`, ele vence este mapa.
+export const VIDEOS_PRODUTO = {
+  'calendario-perpetuo': 'https://www.instagram.com/reel/DhjUUEiTKcV/',
+  'calendario-semanal': 'https://www.instagram.com/reel/DhliouWP89n/',
+  'edmundo-animal': 'https://www.instagram.com/reel/DhW6HUjzcge/',
+  'goku-maneiro': 'https://www.instagram.com/reel/DhZybsxv11h/',
+  'jesus': 'https://www.instagram.com/reel/Dg7zjKaTQsZ/',
+  'diorama': 'https://www.instagram.com/reel/DgqXGVOJShx/',
+  'abel': 'https://www.instagram.com/reel/Dg3kfOJh7bj/',
+  'base-abel': 'https://www.instagram.com/reel/DhN8A3rz7PT/',
+  'balancinho-calendario': 'https://www.instagram.com/reel/Dhk5yFgJWn2/',
+};
+
 function comProdutosNovos(catalogo) {
   catalogo = comCalendarioV2(desfazerPromocaoDiorama(comCapasPoster(catalogo)));
   const conhecidos = new Set([
@@ -353,6 +424,7 @@ export function produtoPublico(p) {
     descricao: p.descricao || '', foto: p.foto || '', fotoAlt: p.fotoAlt || p.nome,
     licenca: p.licenca || '', linkExterno: p.tipo === 'gratis' ? (p.linkExterno || '') : '',
     nomeCarrinho: p.nomeCarrinho || p.nome,
+    video: p.video || VIDEOS_PRODUTO[p.id] || '',
     carrossel: p.carrossel !== false,
     ordem: Number(p.ordem) || 0,
     disponivel: p.tipo === 'gratis' ? Boolean(p.linkExterno) : Boolean(p.arquivo),
@@ -993,4 +1065,63 @@ export async function lerMetricas() {
     .sort((a, b) => a.dia.localeCompare(b.dia));
   cacheMetricas = { dias: structuredClone(ordenados), expiraEm: Date.now() + 60_000 };
   return ordenados;
+}
+
+// ---------- arquivos entregues (prova social da vitrine) ----------
+// Contador agregado em metricas/arquivos-entregues.json, incrementado
+// quando um pedido aprova (webhook/página de retorno). A vitrine lê com
+// cache de 10 min — nada de varrer pedidos a cada visita (limite Blob).
+// Na primeira leitura sem o arquivo, faz UMA varredura dos registros
+// pra semear o número real e grava o contador.
+const CAMINHO_ENTREGUES = 'metricas/arquivos-entregues.json';
+let cacheEntregues = null; // { total, expiraEm }
+
+export async function lerArquivosEntregues() {
+  if (process.env.LM3D_PEDIDOS_ARQUIVO) {
+    const registros = await lerRegistrosPedidos();
+    return registros.filter(r => r.status === 'approved')
+      .reduce((s, r) => s + (Array.isArray(r.produtos) ? r.produtos.length : 0), 0);
+  }
+  if (!blobConfigurado()) return 0;
+  if (cacheEntregues && Date.now() < cacheEntregues.expiraEm) return cacheEntregues.total;
+  let total = 0;
+  try {
+    const buf = await lerArquivoFonte(CAMINHO_ENTREGUES, { semCache: true });
+    if (buf) {
+      total = Number(JSON.parse(buf.toString('utf8'))?.total) || 0;
+    } else {
+      const registros = await lerRegistrosPedidos(1000);
+      total = registros.filter(r => r.status === 'approved')
+        .reduce((s, r) => s + (Array.isArray(r.produtos) ? r.produtos.length : 0), 0);
+      await gravarArquivoPrivado(CAMINHO_ENTREGUES,
+        JSON.stringify({ total, ultimosPedidos: [], atualizadoEm: new Date().toISOString() }),
+        'application/json');
+    }
+  } catch (e) {
+    console.error('lerArquivosEntregues falhou:', e?.message);
+  }
+  cacheEntregues = { total, expiraEm: Date.now() + 10 * 60 * 1000 };
+  return total;
+}
+
+// Incrementa uma vez por pedido aprovado (ultimosPedidos segura a
+// duplicação webhook x página de retorno). Melhor esforço: nunca trava
+// venda/download.
+export async function registrarArquivosEntregues(pedido, quantidade) {
+  try {
+    if (!blobConfigurado() || process.env.LM3D_PEDIDOS_ARQUIVO) return;
+    let dados = { total: 0, ultimosPedidos: [] };
+    const buf = await lerArquivoFonte(CAMINHO_ENTREGUES, { semCache: true });
+    if (buf) dados = { ...dados, ...JSON.parse(buf.toString('utf8')) };
+    else dados.total = await lerArquivosEntregues();
+    dados.ultimosPedidos = Array.isArray(dados.ultimosPedidos) ? dados.ultimosPedidos : [];
+    if (dados.ultimosPedidos.includes(pedido)) return;
+    dados.total = (Number(dados.total) || 0) + Math.max(0, Number(quantidade) || 0);
+    dados.ultimosPedidos = [...dados.ultimosPedidos, pedido].slice(-200);
+    dados.atualizadoEm = new Date().toISOString();
+    await gravarArquivoPrivado(CAMINHO_ENTREGUES, JSON.stringify(dados), 'application/json');
+    cacheEntregues = { total: dados.total, expiraEm: Date.now() + 10 * 60 * 1000 };
+  } catch (e) {
+    console.error('registrarArquivosEntregues falhou:', e?.message);
+  }
 }

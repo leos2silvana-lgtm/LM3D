@@ -34,5 +34,11 @@
       "source": "/api/auth/:acao",
       "destination": "/api/auth?acao=:acao"
     }
+  ],
+  "crons": [
+    {
+      "path": "/api/status?cron=recuperacao",
+      "schedule": "0 15 * * *"
+    }
   ]
 }

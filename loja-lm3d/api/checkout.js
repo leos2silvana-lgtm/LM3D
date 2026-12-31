@@ -3,8 +3,10 @@
 import crypto from 'node:crypto';
 import {
   lerCatalogo, SITE_URL, mpToken, mpFetch, montarExternalReference,
-  registrarPedido, lerCorpo, json, precoVenda, precoComCupom, normalizarCodigoCupom,
+  registrarPedido, lerCorpo, json, precoVenda, normalizarCodigoCupom,
+  precosDoCarrinho,
 } from './_lib.js';
+import { adicionarPendente, talvezProcessarRecuperacoes } from './_recuperacao.js';
 import { sessaoDaRequisicao, emailValido, normalizarEmail } from './_auth.js';
 import { emailDownloadAtivo } from './_email.js';
 
@@ -28,31 +30,27 @@ export default async function handler(req, res) {
     .map(id => vendaveis.get(id));
   if (!itens.length) return json(res, 400, { erro: 'carrinho vazio ou produto inválido' });
 
-  // Cupom: valida server-side, só desconta o produto dono do código.
+  // Cupom e combo dos calendários: validados server-side. Não acumulam —
+  // vale o desconto mais favorável ao cliente (ver precosDoCarrinho).
   const codigoCupom = normalizarCodigoCupom(corpo?.cupom);
-  const precos = {};
-  let cupomAplicado = null;
-  for (const p of itens) {
-    precos[p.id] = precoComCupom(p, codigoCupom);
-    if (codigoCupom && precos[p.id] < precoVenda(p)) {
-      cupomAplicado = { codigo: codigoCupom, produto: p.id, produtoNome: p.nome,
-        de: precoVenda(p), por: precos[p.id] };
-    }
-  }
+  const { precos, total, cupomAplicado, cupomValido, comboAplicado } =
+    precosDoCarrinho(itens, codigoCupom);
   if (corpo?.acao === 'validar-cupom') {
     if (!codigoCupom) return json(res, 400, { erro: 'digita o código do cupom' });
-    if (!cupomAplicado) return json(res, 400, { erro: 'cupom inválido pra esse carrinho' });
-    const totalCupom = itens.reduce((s, p) => s + precos[p.id], 0);
-    return json(res, 200, { ok: true, cupom: cupomAplicado, total: Math.round(totalCupom * 100) / 100 });
+    if (!cupomValido) return json(res, 400, { erro: 'cupom inválido pra esse carrinho' });
+    return json(res, 200, {
+      ok: true, total,
+      cupom: cupomAplicado || { codigo: codigoCupom },
+      ...(comboAplicado ? { combo: comboAplicado } : {}),
+    });
   }
-  if (codigoCupom && !cupomAplicado) {
+  if (codigoCupom && !cupomValido) {
     return json(res, 400, { erro: 'cupom inválido pra esse carrinho', codigo: 'cupom_invalido' });
   }
 
   const hoje = new Date().toISOString().slice(0, 10).replace(/-/g, '');
   const pedido = `LM3D-${hoje}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
   const externalReference = montarExternalReference(pedido, itens, precos);
-  const total = Math.round(itens.reduce((s, p) => s + precos[p.id], 0) * 100) / 100;
   // E-mail de entrega: o que o cliente digitou no carrinho (ou o da conta
   // logada). É pra ele que vai o link de download e é ele que amarra o
   // pedido em "Meus pedidos" — o payer.email do Pix de convidado pode vir
@@ -106,12 +104,26 @@ export default async function handler(req, res) {
     return json(res, 502, { erro: 'não consegui abrir o pagamento agora. Tenta de novo ou finaliza pelo WhatsApp.' });
   }
 
+  const criadoEm = new Date().toISOString();
   await registrarPedido(pedido, {
     pedido, produtos: itens.map(p => p.id), total, status: 'aguardando_pagamento',
     ...(cupomAplicado ? { cupom: cupomAplicado } : {}),
-    preferencia: pref.id, criadoEm: new Date().toISOString(),
+    ...(comboAplicado ? { combo: comboAplicado } : {}),
+    preferencia: pref.id, criadoEm,
     ...(emailEntrega ? { email: emailEntrega } : {}),
     ...(sessao?.nome ? { nome: sessao.nome } : {}),
   });
-  return json(res, 200, { pedido, total, init_point: pref.init_point });
+  // Fila de recuperação (e-mail se não pagar em 1h) + rodada oportunista
+  // pros pendentes antigos. Melhor esforço: nunca trava o checkout.
+  await adicionarPendente({
+    pedido, email: emailEntrega, total, produtos: itens.map(p => p.id),
+    criadoEm, preferencia: pref.id, initPoint: pref.init_point,
+    externalReference,
+  });
+  await talvezProcessarRecuperacoes(catalogo);
+  return json(res, 200, {
+    pedido, total, init_point: pref.init_point,
+    ...(comboAplicado ? { combo: comboAplicado } : {}),
+    ...(cupomAplicado ? { cupom: cupomAplicado } : {}),
+  });
 }
